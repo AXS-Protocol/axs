@@ -1,0 +1,7 @@
+[
+  {
+    "name": "axs-watch",
+    "description": "Notify this session of new work in its assigned commons",
+    "command": "exec python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/session.py\" watch"
+  }
+]

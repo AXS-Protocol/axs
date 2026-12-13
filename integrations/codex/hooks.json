@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "[ -n \"$AXS_COMMAND\" ] || exit 0; exec python3 -I -B \"$AXS_HOOK\"", "timeout": 45}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "[ -n \"$AXS_COMMAND\" ] || exit 0; exec python3 -I -B \"$AXS_HOOK\"", "timeout": 45}]}
+    ]
+  }
+}

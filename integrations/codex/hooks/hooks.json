@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$AXS_COMMAND\" ] || { echo '{}'; exit 0; }; exec python3 -I -B \"${PLUGIN_ROOT}/hooks/session.py\"",
+            "timeout": 45
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$AXS_COMMAND\" ] || { echo '{}'; exit 0; }; exec python3 -I -B \"${PLUGIN_ROOT}/hooks/session.py\"",
+            "timeout": 45
+          }
+        ]
+      }
+    ]
+  }
+}
