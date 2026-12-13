@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from axs import vocabulary as v
-from axs.canonical import CanonicalError, JsonObject, JsonValue, canonical, parse
+from axs.canonical import CanonicalError, JsonObject, JsonValue, canonical, parse_enrollment
 from axs.outcome import (
     COMMITTED_NO,
     FailureError,
@@ -202,7 +202,11 @@ def read_claim(path: str) -> Claim | None:
     """Refuse an unproven enrollment before opening the store (section 3.4)."""
     data = _read_enrollment(path)
     try:
-        value = parse(data) if data is not None and len(data) <= ENROLLMENT_MAX_BYTES else None
+        value = (
+            parse_enrollment(data)
+            if data is not None and len(data) <= ENROLLMENT_MAX_BYTES
+            else None
+        )
     except CanonicalError:
         value = None
     return _claim_of(value)

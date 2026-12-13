@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,33 @@ from .support import Commons
 
 
 class ProtocolBoundary(unittest.TestCase):
+    def test_unproven_outside_commons_precedes_location(self) -> None:
+        c = Commons(self, "a")
+        path = Path(c.temporary, "misplaced.json")
+        for content in (None, b"?", Path(c.enrollment("a")).read_bytes()):
+            if content is not None:
+                path.write_bytes(content)
+            reply = c.run("whoami", "--enrollment", str(path))
+            if content is not None and len(content) > 1:
+                self.assertEqual(reply.exit_status(), 3)
+                self.assertEqual(reply.document()["failure"]["code"], "commons_unavailable")
+            else:
+                self.assertEqual(reply.exit_status(), 2)
+                self.assertEqual(reply.document()["refusal"]["code"], "not_enrolled")
+
+    def test_record_bounds_do_not_hide_malformed_claims_from_store(self) -> None:
+        c = Commons(self, "a")
+        path = Path(c.enrollment("a"))
+        self.addCleanup(sys.set_int_max_str_digits, sys.get_int_max_str_digits())
+        sys.set_int_max_str_digits(640)
+        for n, extra in enumerate(
+            (b"9007199254740992", b"9" * 4000, b"[" * 7 + b"1" + b"]" * 7), 1
+        ):
+            with self.subTest(n=n):
+                path.write_bytes(b'{"axs":1,"extra":' + extra + b"}")
+                c.refused_as("a", "not_enrolled", "whoami")
+                self.assertEqual(c.query("SELECT count(*) FROM refusals"), [(n,)])
+
     def test_unproven_file_never_opens_sqlite(self) -> None:
         c = Commons(self, "a")
         path = Path(c.enrollment("a"))
@@ -20,6 +48,13 @@ class ProtocolBoundary(unittest.TestCase):
         cases = {
             "absent": None,
             "directory": None,
+            "depth nine": b'{"axs":1,"x":' + b"[" * 8 + b"0" + b"]" * 8 + b"}",
+            "depth two thousand": b'{"axs":1,"x":' + b"[" * 1999 + b"0" + b"]" * 1999 + b"}",
+            "repeated": b'{"axs":1,"nested":{"n":0,"n":1}}',
+            "nested null": b'{"axs":1,"extra":[null]}',
+            "float": b'{"axs":1,"extra":1.0}',
+            "nonfinite": b'{"axs":1,"extra":NaN}',
+            "boolean protocol": b'{"axs":true}',
             "invalid UTF-8": b"\xff",
             "malformed": b"{",
             "null": b'{"axs":null}',

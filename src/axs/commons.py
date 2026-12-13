@@ -92,8 +92,8 @@ class Context:
     ) -> Context:
         """Return the context of a participant command run with the enrollment file ``path``."""
         absolute = _absolute_path(path, source, v.NOT_ENROLLED)
-        folder = enrollment.commons_of_enrollment(absolute)
         claim = enrollment.read_claim(path)
+        folder = enrollment.commons_of_enrollment(absolute)
         return cls(folder, progress, Caller(claim))
 
     @classmethod

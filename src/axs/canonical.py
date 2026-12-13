@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from typing import NoReturn
 
 JsonValue = dict[str, "JsonValue"] | list["JsonValue"] | str | int | bool | None
@@ -33,6 +34,27 @@ def parse(data: bytes) -> JsonValue:
     Refuses invalid UTF-8, duplicate member names, non-integer numbers, null, lone surrogates,
     integers outside the exactly representable range and nesting deeper than eight.
     """
+    return _decode(data, _record_integer)
+
+
+def parse_enrollment(data: bytes) -> JsonValue:
+    """Section 3.4 limits the file to 4096 bytes, without the record integer bound."""
+    return _decode(data, _enrollment_integer)
+
+
+def _record_integer(text: str) -> int:
+    return _checked_integer(int(text))
+
+
+def _enrollment_integer(text: str) -> int:
+    """The interpreter's configurable decimal limit can be smaller than an enrollment."""
+    value = 0
+    for digit in text.removeprefix("-"):
+        value = 10 * value + int(digit)
+    return -value if text.startswith("-") else value
+
+
+def _decode(data: bytes, integer: Callable[[str], int]) -> JsonValue:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -42,6 +64,7 @@ def parse(data: bytes) -> JsonValue:
         value: object = json.loads(
             text,
             object_pairs_hook=_unique_members,
+            parse_int=integer,
             parse_float=_refuse_number,
             parse_constant=_refuse_number,
         )
@@ -104,10 +127,8 @@ def _refuse_number(text: str) -> NoReturn:
 
 def _checked(value: object) -> JsonValue:
     """Return ``value`` typed as JSON after checking strings, integers and nulls throughout."""
-    if isinstance(value, bool):
-        return value
     if isinstance(value, int):
-        return _checked_integer(value)
+        return value
     if isinstance(value, str):
         return _checked_string(value)
     if isinstance(value, list):
