@@ -1,6 +1,6 @@
 import unittest
 
-from .support import Commons
+from .support import Commons, run_axs
 
 
 class SubmitAndRead(unittest.TestCase):
@@ -123,3 +123,42 @@ class SubmitAndRead(unittest.TestCase):
             "--id",
             record_id,
         )
+
+
+class ArgumentBytes(unittest.TestCase):
+    def test_undecodable_record_references(self) -> None:
+        c = Commons(self, "alice", "bob")
+        for args in (("read", b"\xff"), ("read", "--exchange", b"\xff")):
+            self.check_bytes(c, "unknown_record", *args)
+        self.check_submit(c, "unknown_cause", ["--cause", b"\xff"])
+
+    def test_undecodable_id(self) -> None:
+        self.check_submit(Commons(self, "alice", "bob"), "invalid_record", [], uid=b"\xff")
+
+    def test_undecodable_recipient(self) -> None:
+        self.check_submit(Commons(self, "alice", "bob"), "invalid_record", [], recipient=b"\xff")
+
+    def check_submit(
+        self, c, code, extra, *, uid="42424242-1111-4222-8333-444455556666", recipient="bob"
+    ):
+        self.check_bytes(
+            c,
+            code,
+            "submit",
+            "--id",
+            uid,
+            "--kind",
+            "note",
+            "--to",
+            recipient,
+            "--body",
+            "x",
+            *extra,
+        )
+
+    def check_bytes(self, c, code, *args):
+        before = c.head()
+        status, doc, _ = run_axs([*args, "--enrollment", c.enrollment("alice")])
+        self.assertEqual(status, 2, doc)
+        self.assertEqual(doc["refusal"]["code"], code)
+        self.assertEqual(c.head(), before)

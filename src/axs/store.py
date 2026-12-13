@@ -16,6 +16,7 @@ from axs import vocabulary as v
 from axs.canonical import JsonObject, canonical
 from axs.journal import GENESIS_PREVIOUS, event_hash
 from axs.outcome import COMMITTED_NO, COMMITTED_UNKNOWN, FailureError, Progress
+from axs.record import is_uuid
 from axs.rules import (
     Admission,
     AdmissionFacts,
@@ -514,6 +515,8 @@ class Store:
 
     def record(self, reference: str) -> RecordRow | None:
         """Return the record a RECORD argument names (an id, else a label), or None."""
+        if not reference.isascii():
+            return None
         record_id = record_id_of(reference)
         if record_id is not None:
             row = self._one(_SELECT_RECORD_BY_ID, (record_id,))
@@ -567,8 +570,10 @@ class Store:
                 causes[reference] = cause
         return AdmissionFacts(
             caller=caller,
-            existing=self.admission(candidate.id),
-            enrolled_recipients=frozenset(name for name in recipients if self.is_enrolled(name)),
+            existing=self.admission(candidate.id) if is_uuid(candidate.id) else None,
+            enrolled_recipients=frozenset(
+                name for name in recipients if v.is_name(name) and self.is_enrolled(name)
+            ),
             causes=causes,
         )
 

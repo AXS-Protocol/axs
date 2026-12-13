@@ -307,7 +307,9 @@ def _found(opened: Store, reference: str) -> RecordRow:
     """Return the record a RECORD argument names, or refuse ``unknown_record``."""
     row = opened.record(reference)
     if row is None:
-        raise RefusalError(v.UNKNOWN_RECORD, f"No admitted record has the id or label {reference}.")
+        raise RefusalError(
+            v.UNKNOWN_RECORD, f"No admitted record has the id or label {reference!r}."
+        )
     return row
 
 

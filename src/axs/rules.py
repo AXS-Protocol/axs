@@ -294,7 +294,7 @@ def _causes(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
         if reference not in facts.causes:
             return Refusal(
                 v.UNKNOWN_CAUSE,
-                f"Cause {reference} is not an admitted record of this commons.",
+                f"Cause {reference!r} is not an admitted record of this commons.",
             )
     exchange = effective_exchange(candidate, facts)
     for reference in candidate.causes:
@@ -339,12 +339,13 @@ def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
 
 def parse_count(text: str, option: str, low: int, high: int) -> int | Refusal:
     """Return a decimal integer from ``low`` to ``high``, or refuse ``invalid_argument``."""
-    if _DECIMAL.fullmatch(text) is None or not low <= int(text) <= high:
+    digits = text.lstrip("0") or ("0" if text else "")
+    if _DECIMAL.fullmatch(digits) is None or not low <= int(digits) <= high:
         return Refusal(
             v.INVALID_ARGUMENT,
             f"Argument {option} must be an integer from {low} to {high}, not {text!r}.",
         )
-    return int(text)
+    return int(digits)
 
 
 def check_name_argument(name: str) -> Refusal | None:
