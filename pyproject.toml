@@ -24,6 +24,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://axs-protocol.org"
 Documentation = "https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md"
+Changelog = "https://github.com/AXS-Protocol/axs/blob/main/CHANGELOG.md"
 Issues = "https://github.com/AXS-Protocol/axs/issues"
 Repository = "https://github.com/AXS-Protocol/axs"
 
