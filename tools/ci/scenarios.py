@@ -39,7 +39,7 @@ def main() -> int:
                 ran += count
                 skipped += omitted
                 success &= ok
-        passed = success and ran == total
+        passed = success and ran == total and skipped == 0
         return 0 if passed else 1
     finally:
         elapsed = time.monotonic() - start

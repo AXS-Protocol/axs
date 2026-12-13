@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import configparser
 import email.parser
 import importlib
 import json
@@ -66,6 +67,23 @@ def build(dist: Path) -> list[str]:
     return []
 
 
+class EntryPoints(configparser.ConfigParser):
+    def optionxform(self, optionstr: str) -> str:
+        return optionstr
+
+
+def has_command(text: str) -> bool:
+    entries = EntryPoints(interpolation=None, delimiters=("=",))
+    try:
+        entries.read_string(text)
+    except configparser.Error:
+        return False
+    return (
+        not entries.defaults()
+        and entries.get("console_scripts", "axs", fallback="") == "axs.cli:main"
+    )
+
+
 def check(dist: Path) -> list[str]:
     """The wheel holds the package and its data, no tests, and no dependencies."""
     wheels = sorted(dist.glob("*.whl"))
@@ -89,7 +107,7 @@ def check(dist: Path) -> list[str]:
         if metadata.get_all("Requires-Dist"):
             found.append("METADATA declares Requires-Dist; the package has no dependencies")
         entries = wheel.read(entry_name).decode("utf-8") if entry_name else ""
-        if "axs = axs.cli:main" not in entries:
+        if not has_command(entries):
             found.append("entry_points.txt lacks the console script 'axs = axs.cli:main'")
     return found
 

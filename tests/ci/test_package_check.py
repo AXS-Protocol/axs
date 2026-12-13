@@ -73,6 +73,19 @@ class WheelCheck(unittest.TestCase):
         self.assertEqual(status, 1, out)
         self.assertIn("wheel ships tests/test_x.py", out)
 
+    def test_console_script_needs_exact_name_and_section(self) -> None:
+        for section, name in (
+            ("console_scripts", "notaxs"),
+            ("gui_scripts", "axs"),
+            ("console_scripts", "AXS"),
+            ("DEFAULT", "axs"),
+        ):
+            with self.subTest(section=section, name=name):
+                self.wheel(entry=f"[{section}]\n{name} = axs.cli:main\n")
+                status, out = self.check()
+                self.assertEqual(status, 1, out)
+                self.assertIn("console script", out)
+
     def test_plant_missing_console_script_fails(self) -> None:
         self.wheel(entry="[console_scripts]\nother = axs.cli:main\n")
         status, out = self.check()
