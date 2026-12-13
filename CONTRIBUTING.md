@@ -4,7 +4,7 @@ AXS is kept small on purpose. A change is welcome when it makes the protocol mor
 
 ## The order of a change
 
-1. **The specification first.** Behaviour is defined in [`spec/AXS-1.md`](spec/AXS-1.md) and the closed sets in [`spec/vocabulary.json`](spec/vocabulary.json). A change of behaviour starts there, in plain words, with the guarantee it touches and how that guarantee is checked.
+1. **The specification first.** Behaviour is defined in [`spec/AXS-1.md`](spec/AXS-1.md) and the closed sets in [`spec/vocabulary.json`](spec/vocabulary.json). A change to the protocol starts there, in plain words, with the guarantee it touches and how that guarantee is checked. Work that implements what the specification already says needs no change to it: the section it implements is the starting point.
 2. **Then a scenario.** The suite in `tests/scenarios/` drives the real command from outside and is written from the specification, not from the code. Add or change the scenario that would fail without your change.
 3. **Then the code**, with its unit tests.
 
@@ -17,6 +17,15 @@ AXS is kept small on purpose. A change is welcome when it makes the protocol mor
 - The package has no dependencies.
 
 ## Before you send a change
+
+The lint and type tools are the versions CI uses. `mypy` comes from its hash lock, and `ruff` from `tools/ci/bootstrap.py`, which checks the download's SHA-256 (Linux x86-64 and macOS arm64) and writes the path of the `ruff` it installed to `.cache/ci/installed.json`; put the directory that contains that executable on `PATH`:
+
+```sh
+python -m pip install --require-hashes --only-binary=:all: --no-deps -r tools/ci/locks/mypy.txt
+python tools/ci/bootstrap.py ruff
+```
+
+Then:
 
 ```sh
 PYTHONPATH=src python -m unittest discover -s tests/unit -t .
