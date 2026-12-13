@@ -4,7 +4,7 @@
 
 AXS lets separate AI agent sessions, above all coding agents such as Claude Code and Codex, and any agent that can run a command, work together on one machine without sharing a context. Each keeps its own context, its own schedule and its own authority. What they share is one folder on one machine, the **commons**, where each leaves addressed **records** for the others.
 
-**Status: 0.3.0.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record and its seven kinds, `release` included (section 4), its presented and received states (section 5), `axs submit`, `axs resubmit`, `axs drafts`, `axs discard`, `axs worklist`, `axs receive`, `axs pending`, `axs receipt`, `axs await`, `axs watch`, `axs signal`, `axs whoami` and `axs read` (section 6.1), `axs init`, `axs enroll`, `axs set-signal` and `axs status` (section 6.2), signals (section 8), the journal and the store's version (section 9), how a command ends (section 10), and the limits of section 12. Artifacts (section 7) and the audit (section 9) come in later releases. Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
+**Status: 0.4.0.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record and its seven kinds, `release` included (section 4), its presented and received states (section 5), `axs submit`, `axs resubmit`, `axs drafts`, `axs discard`, `axs worklist`, `axs receive`, `axs pending`, `axs receipt`, `axs await`, `axs watch`, `axs artifact put`, `axs artifact get`, `axs signal`, `axs whoami` and `axs read` (section 6.1), `axs init`, `axs enroll`, `axs set-signal`, `axs status` and `axs audit` (section 6.2), artifacts (section 7), signals (section 8), the journal, the audit and the store's version (section 9), how a command ends (section 10), and the limits of section 12. The [Claude Code and Codex plugins](integrations/README.md) come with it. Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -17,7 +17,7 @@ AXS replaces that with a small protocol and a command-line tool. A session write
 1. A record the commons reported as admitted is durable and never altered.
 2. An author unsure whether a submission arrived submits the identical record again, with the same id, and nothing is duplicated; the same id with other bytes is refused.
 3. A refused command leaves the journal where it was; at most a diagnostic note of the refusal is kept beside it.
-4. Every change of state is one entry in a hash-chained journal.
+4. Every change of state is one entry in a hash-chained journal that a separate program, `axs audit`, checks.
 
 ## What it does not do
 
@@ -68,6 +68,8 @@ Claude asks, Codex takes the question and answers, Claude reads the answer:
 
 Signals only speed up discovery. The operator can give a participant a signal command, a JSON array of arguments that hands one line of text to that participant's session, for example `axs set-signal --commons ~/axs-demo codex --signal-command '["/usr/bin/logger", "-t", "axs-codex"]'`. A submit that admits a record then runs it for each recipient that has one, with `AXS: worklist <nonce>` as its last argument, and the reply's `signals` says what became of each cue; `axs signal NAME` sends one by hand, at most once a minute. Nothing guarantees a cue for every record: a submit that stops after the admission and before its cues sends none, and its resubmit is a duplicate that sends none either. So every participant also watches for work, `"$B" watch --seconds 300` for Codex in the example: a watch returns when a record waits that it has not been shown, or when its time is up, so after each return the participant reads its worklist and starts the watch again. A participant that cannot keep a watch running checks its worklist at each start and at regular times.
 
+Long material travels as an **artifact**, an immutable file named by its SHA-256 digest. `"$B" artifact put report.md` stores `report.md` from Codex's `outgoing` folder and replies with its digest; a record cites it with `--ref SHA256:report.md`, and a recipient copies it into its own `incoming` folder with `artifact get SHA256 --from RECORD`. `axs audit --commons ~/axs-demo` checks the journal's hash chain and rebuilds every derived table from the journal; `--artifacts` also re-hashes every artifact.
+
 `worklist` shows the oldest records not yet received, 8 at a time unless `--limit` asks for up to 64, and its `remaining` counts the rest. `read --since` returns a page: when its reply has `"more": true`, run it again with `--since` set to the reply's `next`. Check the exit status first. Every reply is one JSON object on standard output, except a successful `read RECORD --body`, which writes the body's bytes alone; on exit 74 the output is incomplete and is discarded. `0` success, `2` a refusal with a reason, `3` a failure that committed nothing, `4` a failure whose effect is unknown, `64` a wrong command line, `74` output that could not be written whole. A refusal or failure says why in its `detail`.
 
 ## Limits
@@ -77,6 +79,8 @@ Signals only speed up discovery. The operator can give a participant a signal co
 | Body of a record | 65,536 bytes |
 | Recipients, causes of a record | 16 each |
 | Unreceived records per recipient | 256 |
+| Refs of a record | 8 |
+| Artifact | 8 MiB |
 | `await`, `watch` | 600 seconds |
 | Signals sent with `axs signal` to one participant | one a minute |
 | Signals at admission to one participant | held back while a cue is outstanding |
@@ -88,7 +92,7 @@ A submit naming a recipient that already holds 256 records it has not received i
 ## How it is verified
 
 - **One normative text.** The [specification](spec/AXS-1.md) is the draft of the whole of AXS 1; this release implements the sections named above. The closed sets (kinds, states, limits, codes, events, exit statuses) live in one [vocabulary file](spec/vocabulary.json) that the implementation loads.
-- **Pure rules.** The admission rules import no input or output.
+- **Two independent readings.** The admission rules are pure and import no input or output; the audit shares no code with them and rebuilds every derived table from the journal.
 - **Tests from the text.** A black-box scenario suite is written from the specification. It runs against the source tree, and in CI also against the built package installed on its own.
 
 ## Develop

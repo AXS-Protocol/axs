@@ -2,6 +2,13 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.4.0
+
+- `axs audit` checks the journal's hash chain and rebuilds every derived table from it, with code of its own (section 9, and the audit checks of section 11).
+- Artifacts: `axs artifact put` and `axs artifact get`, and records that cite an artifact by its digest (section 7).
+- The [Claude Code and Codex plugins](integrations/README.md), at 0.4.0, with the AXS skill and startup and stop hooks.
+- A simulator, a run monitor and a two-session exchange in `tools/`.
+
 ## 0.3.0
 
 - `axs receipt`, `axs await` and `axs watch` (section 6.1), and `axs status` (section 6.2).
