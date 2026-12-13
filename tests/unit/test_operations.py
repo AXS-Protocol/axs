@@ -1,6 +1,18 @@
+"""Operations through commons.py, run in this process: the flows and refusals of section 6."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
 import unittest
+from pathlib import Path
+
+from axs import vocabulary
 
 from .support import Commons, run_axs
+
+RECEIVED = "received"
 
 
 class SubmitAndRead(unittest.TestCase):
@@ -199,3 +211,73 @@ class ArgumentBytes(unittest.TestCase):
         self.assertEqual(status, 2, doc)
         self.assertEqual(doc["refusal"]["code"], code)
         self.assertEqual(c.head(), before)
+
+
+class Artifacts(unittest.TestCase):
+    """artifact put and get: digests, duplicates, limits and safe file access."""
+
+    def setUp(self) -> None:
+        self.c = Commons(self, "alice", "bob")
+
+    def test_put_cite_and_get(self) -> None:
+        c = self.c
+        (c.outgoing("alice") / "log.txt").write_bytes(b"line\n" * 100)
+        stored = c.ok_as("alice", "artifact", "put", "log.txt")
+        digest = stored["artifact"]["sha256"]
+        self.assertEqual(stored["artifact"]["size"], 500)
+        self.assertFalse(stored["duplicate"])
+        file = Path(c.folder, "artifacts", digest)
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o444)
+        head = c.head()
+        again = c.ok_as("alice", "artifact", "put", "log.txt")
+        self.assertTrue(again["duplicate"])
+        self.assertEqual(c.head(), head)
+        record = c.submit("alice", "bob", "note", "See the log.", "--ref", digest)
+        body = json.loads(c.query("SELECT bytes FROM records WHERE id = ?", record["id"])[0][0])
+        self.assertEqual(body["refs"], [{"sha256": digest, "size": 500}])
+        head = c.head()
+        fetched = c.ok_as("bob", "artifact", "get", digest)
+        self.assertEqual(Path(fetched["file"]).read_bytes(), b"line\n" * 100)
+        self.assertEqual(c.head(), head, "fetching appended an event")
+        self.assertEqual(c.audit("--artifacts").exit_status(), 0)
+
+    def test_refusals(self) -> None:
+        c = self.c
+        c.refused_as("alice", "unknown_file", "artifact", "put", "nothing")
+        c.refused_as("alice", "invalid_argument", "artifact", "put", ".hidden")
+        c.refused_as("alice", "unknown_artifact", "artifact", "get", "f" * 64)
+        c.refused_as(
+            "alice",
+            "unknown_artifact",
+            "submit",
+            "--to",
+            "bob",
+            "--kind",
+            "note",
+            "--body",
+            "x",
+            "--ref",
+            "f" * 64,
+        )
+        with open(c.outgoing("alice") / "big.bin", "wb") as big:
+            big.truncate(vocabulary.ARTIFACT_BYTES + 1)
+        c.refused_as("alice", "artifact_too_large", "artifact", "put", "big.bin")
+        with open(c.outgoing("alice") / "max.bin", "wb") as limit:
+            limit.truncate(vocabulary.ARTIFACT_BYTES)
+        self.assertEqual(
+            c.ok_as("alice", "artifact", "put", "max.bin")["artifact"]["size"],
+            vocabulary.ARTIFACT_BYTES,
+        )
+
+    def test_damaged_artifact_is_not_fetched(self) -> None:
+        c = self.c
+        (c.outgoing("alice") / "data").write_bytes(b"original")
+        digest = c.ok_as("alice", "artifact", "put", "data")["artifact"]["sha256"]
+        file = Path(c.folder, "artifacts", digest)
+        file.chmod(0o644)
+        file.write_bytes(b"damaged!")
+        ended = c.as_("bob", "artifact", "get", digest)
+        self.assertEqual(ended.exit_status(), 3)
+        self.assertEqual(ended.document()["failure"]["code"], "file_error")
+        self.assertEqual(os.listdir(Path(c.folder, "work", "bob", "incoming")), [])
+        self.assertEqual(c.audit("--artifacts").exit_status(), 3)

@@ -98,8 +98,8 @@ def run(argv: list[str], *, progress: Progress | None = None) -> Ending:
     try:
         if argv[:1] == ["help"]:
             topic = argv[1:]
-            if len(topic) > 1:
-                raise UsageError("axs help: expected a command")
+            if len(topic) > 1 and topic not in (["artifact", "put"], ["artifact", "get"]):
+                raise UsageError("axs help: expected a command or artifact action")
             if topic in (["--help"], ["help"]):
                 topic = []
             if topic and topic[0].startswith("-"):
@@ -261,6 +261,7 @@ def _submit(args: argparse.Namespace, progress: Progress) -> Ending:
         body_file=args.body_file,
         body_bytes=_read_stdin() if args.body_stdin else None,
         causes=tuple(args.cause or ()),
+        refs=tuple(args.ref or ()),
         record_id=args.id,
     )
     return commons.submit(ctx, request)
@@ -369,6 +370,16 @@ def _pending(args: argparse.Namespace, progress: Progress) -> Ending:
     return commons.pending(_participant(args, progress))
 
 
+def _artifact_put(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs artifact put NAME``."""
+    return commons.artifact_put(_participant(args, progress), str(args.name))
+
+
+def _artifact_get(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs artifact get SHA256 [--from RECORD]``."""
+    return commons.artifact_get(_participant(args, progress), str(args.sha256), args.source)
+
+
 def _signal(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs signal NAME``."""
     ctx = _participant(args, progress)
@@ -392,12 +403,17 @@ def _set_signal(args: argparse.Namespace, progress: Progress) -> Ending:
     return commons.set_signal(_operator(args, progress), str(args.name), args.signal_command)
 
 
-# The parser.
-
-
 def _status(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs status``."""
     return commons.status(_either(args, progress))
+
+
+def _audit(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs audit``."""
+    return commons.audit_commons(_either(args, progress), check_artifacts=bool(args.artifacts))
+
+
+# The parser.
 
 
 def _parser() -> _Parser:
@@ -425,11 +441,15 @@ def _parser() -> _Parser:
     command("watch", _watch).add_argument("--seconds", action=_Once, metavar="N")
     _add_read(command("read", _read))
     command("pending", _pending)
+    _add_artifact(commands)
     command("signal", _signal).add_argument("name", metavar="NAME")
     _add_init(command("init", _init, participant=False))
     _add_enroll(command("enroll", _enroll, participant=False))
     _add_set_signal(command("set-signal", _set_signal, participant=False))
     _add_commons(command("status", _status), required=False)
+    audit = command("audit", _audit)
+    _add_commons(audit, required=False)
+    audit.add_argument("--artifacts", action="store_true", help="re-hash stored artifact files")
     return parser
 
 
@@ -448,6 +468,7 @@ def _add_submit(parser: _Parser) -> None:
     body.add_argument("--body-stdin", action="store_true")
     parser.add_argument("--subject", action=_Once, metavar="TEXT")
     parser.add_argument("--cause", action="append", metavar="RECORD")
+    parser.add_argument("--ref", action="append", metavar="SHA256[:NAME]")
     parser.add_argument("--id", action=_Once, metavar="UUID")
 
 
@@ -470,6 +491,22 @@ def _add_read(parser: _Parser) -> None:
     parser.add_argument("--subject-contains", action=_Once, metavar="TEXT")
     parser.add_argument("--text", action=_Once, metavar="TEXT")
     parser.add_argument("--limit", action=_Once, metavar="N")
+
+
+def _add_artifact(commands: argparse._SubParsersAction[_Parser]) -> None:
+    """Add ``artifact put NAME`` and ``artifact get SHA256 [--from RECORD]``."""
+    artifact: _Parser = commands.add_parser("artifact")
+    actions = artifact.add_subparsers(dest="action", required=True)
+    for name, handler, argument in (
+        ("put", _artifact_put, "name"),
+        ("get", _artifact_get, "sha256"),
+    ):
+        sub: _Parser = actions.add_parser(name)
+        sub.set_defaults(handler=handler, command_name=f"artifact {name}")
+        sub.add_argument(argument, metavar=argument.upper())
+        if name == "get":
+            sub.add_argument("--from", dest="source", action=_Once, metavar="RECORD")
+        sub.add_argument("--enrollment", action=_Once, metavar="FILE")
 
 
 def _add_init(parser: _Parser) -> None:

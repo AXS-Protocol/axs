@@ -773,6 +773,11 @@ class Store:
             cause = self._cause_facts(reference)
             if cause is not None:
                 causes[reference] = cause
+        sizes: dict[str, int] = {}
+        for ref in candidate.refs[: v.REFS_MAX]:
+            size = self.artifact_size(ref.sha256)
+            if size is not None:
+                sizes[ref.sha256] = size
         return AdmissionFacts(
             caller=caller,
             existing=self.admission(candidate.id) if is_uuid(candidate.id) else None,
@@ -780,6 +785,7 @@ class Store:
                 name for name in recipients if v.is_name(name) and self.is_enrolled(name)
             ),
             causes=causes,
+            artifact_sizes=sizes,
             unreceived={
                 name: self.unreceived_count(name) for name in recipients if v.is_name(name)
             },
@@ -989,9 +995,27 @@ class Store:
             last_wrote_ms=max(writes) if writes else None,
         )
 
+    # Artifacts.
+
+    def artifact_size(self, sha256: str) -> int | None:
+        """Return the size of a stored artifact, or None."""
+        return _optional_int(self._value("SELECT size FROM artifacts WHERE sha256 = ?", (sha256,)))
+
     def artifact_count(self) -> int:
         """Return the number of stored artifacts."""
         return _int(self._value("SELECT count(*) FROM artifacts", ()))
+
+    def store_artifact(self, sha256: str, size: int, by: str, at_ms: int) -> None:
+        """Record a stored artifact and journal it."""
+        payload: JsonObject = {"sha256": sha256, "size": size, "by": by}
+        position = self.append_event(v.EVENT_ARTIFACT_STORED, payload, at_ms)
+        self.conn.execute(
+            "INSERT INTO artifacts (sha256, size, stored_by, position, stored_at_ms) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (sha256, size, by, position, at_ms),
+        )
+
+    # Signals.
 
     def configured_targets(self, record_id: str) -> list[str]:
         rows = self._rows(

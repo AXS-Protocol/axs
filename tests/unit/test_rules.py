@@ -57,8 +57,9 @@ def facts(**changes: object) -> AdmissionFacts:
         caller="alice",
         existing=None,
         enrolled_recipients=frozenset({"alice", "bob", "carol"}),
-        unreceived={},
         causes={"bob-1": ASK, ASK_ID: ASK, OWN_ID: OWN, "alice-1": OWN, "carol-1": FAR},
+        artifact_sizes={DIGEST: 10},
+        unreceived={"bob": 0, "carol": 0, "alice": 0},
     )
     return dataclasses.replace(base, **changes)  # type: ignore[arg-type]
 
@@ -86,12 +87,14 @@ class Admissions(unittest.TestCase):
     """Each check of submit alone."""
 
     def test_admits_and_resolves(self) -> None:
-        given = candidate(kind=v.KIND_RESULT, causes=("bob-1",), exchange=None)
+        given = candidate(
+            kind=v.KIND_RESULT, causes=("bob-1",), refs=(Ref(DIGEST, 10),), exchange=None
+        )
         decision = rules.decide_admission(given, facts())
         assert isinstance(decision, Admit)
         self.assertEqual(decision.record.causes, (ASK_ID,))
         self.assertEqual(decision.record.exchange, EXCHANGE)
-        self.assertEqual(decision.record.refs, ())
+        self.assertEqual(decision.record.refs, (Ref(DIGEST, 10),))
         self.assertEqual(decision.data, decision.record.canonical_bytes())
         self.assertEqual(decision.fingerprint, decision.record.fingerprint())
 
@@ -99,6 +102,15 @@ class Admissions(unittest.TestCase):
         decision = rules.decide_admission(candidate(), facts())
         assert isinstance(decision, Admit)
         self.assertEqual(decision.record.exchange, ID)
+
+    def test_form_record_needs_no_stored_fact(self) -> None:
+        formed = rules.form_record(candidate(refs=(Ref("e" * 64, 0),)), "alice")
+        assert not isinstance(formed, Refusal)
+        self.assertEqual(formed.exchange, ID)
+        self.assertEqual(
+            code_of(rules.form_record(candidate(body="\t"), "alice")), v.INVALID_RECORD
+        )
+        self.assertEqual(code_of(rules.form_record(candidate(), "bob")), v.INVALID_RECORD)
 
     def test_single_refusals(self) -> None:
         table: list[tuple[str, Candidate, AdmissionFacts]] = [
@@ -134,6 +146,13 @@ class Admissions(unittest.TestCase):
                 facts(),
             ),
             (v.NOTHING_TO_RELEASE, candidate(kind=v.KIND_RELEASE), facts()),
+            (v.UNKNOWN_ARTIFACT, candidate(refs=(Ref("e" * 64, 0),)), facts()),
+            (v.UNKNOWN_ARTIFACT, candidate(refs=(Ref(DIGEST, 11),)), facts()),
+            (
+                v.CAPACITY_EXHAUSTED,
+                candidate(recipients=("bob", "carol")),
+                facts(unreceived={"bob": 0, "carol": 256}),
+            ),
         ]
         for expected, given, known in table:
             with self.subTest(expected=expected, given=given):
@@ -152,6 +171,13 @@ class Admissions(unittest.TestCase):
         refused = rules.decide_admission(result, facts(causes={ASK_ID: not_addressed}))
         self.assertEqual(code_of(refused), v.NOTHING_TO_ANSWER)
 
+    def test_capacity_boundary(self) -> None:
+        self.assertIsInstance(
+            rules.decide_admission(candidate(), facts(unreceived={"bob": 255})), Admit
+        )
+        refused = rules.decide_admission(candidate(), facts(unreceived={"bob": 256}))
+        self.assertEqual(code_of(refused), v.CAPACITY_EXHAUSTED)
+
     def test_existing_id(self) -> None:
         admitted = rules.decide_admission(candidate(), facts())
         assert isinstance(admitted, Admit)
@@ -169,7 +195,9 @@ class Admissions(unittest.TestCase):
         )
 
     def test_duplicate_through_labels(self) -> None:
-        given = candidate(kind=v.KIND_RESULT, causes=("bob-1",), exchange=None)
+        given = candidate(
+            kind=v.KIND_RESULT, causes=("bob-1",), refs=(Ref(DIGEST, 10),), exchange=None
+        )
         admitted = rules.decide_admission(given, facts())
         assert isinstance(admitted, Admit)
         same = Admission(ID, "alice-4", admitted.fingerprint, 9, 1000)
@@ -206,6 +234,15 @@ def _fault_result(candidate_changes: dict[str, Any], fact_changes: dict[str, Any
     candidate_changes["kind"] = v.KIND_RESULT
 
 
+def _fault_artifact(candidate_changes: dict[str, Any], fact_changes: dict[str, Any]) -> None:
+    candidate_changes["refs"] = (Ref("e" * 64, 0),)
+
+
+def _fault_capacity(candidate_changes: dict[str, Any], fact_changes: dict[str, Any]) -> None:
+    fact_changes["unreceived"] = {"bob": 256, "alice": 0, "ghost": 0}
+
+
+# Each fault breaks exactly one check; listed in the order of section 6.1.
 FAULTS: list[tuple[str, Callable[[dict[str, Any], dict[str, Any]], None]]] = [
     (v.INVALID_RECORD, _fault_body),
     (v.ID_CONFLICT, _fault_existing),
@@ -214,6 +251,8 @@ FAULTS: list[tuple[str, Callable[[dict[str, Any], dict[str, Any]], None]]] = [
     (v.UNKNOWN_CAUSE, _fault_unknown_cause),
     (v.EXCHANGE_MISMATCH, _fault_far_cause),
     (v.NOTHING_TO_ANSWER, _fault_result),
+    (v.UNKNOWN_ARTIFACT, _fault_artifact),
+    (v.CAPACITY_EXHAUSTED, _fault_capacity),
 ]
 
 
@@ -395,6 +434,12 @@ class Signals(unittest.TestCase):
         self.assertEqual(rules.signal_outcome(3), v.OUTCOME_FAILED)
         self.assertEqual(rules.signal_outcome(-9), v.OUTCOME_FAILED)
         self.assertEqual(rules.signal_outcome(None), v.OUTCOME_UNKNOWN)
+
+    def test_artifact_size(self) -> None:
+        self.assertIsNone(rules.check_artifact_size("f", v.ARTIFACT_BYTES))
+        self.assertEqual(
+            code_of(rules.check_artifact_size("f", v.ARTIFACT_BYTES + 1)), v.ARTIFACT_TOO_LARGE
+        )
 
 
 if __name__ == "__main__":

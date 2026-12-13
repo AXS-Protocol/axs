@@ -1,0 +1,13 @@
+# ADR 0002: Immutable records, one journal, a separate audit
+
+Status: accepted; record 0010 adds to it. Decision authority: architecture owner. Date: 2026-12-12.
+
+A record is immutable from the moment its author's command fixes its id and its canonical bytes, before anything is sent. The draft is made durable first; admission then has only three outcomes for the author: admitted; not admitted with nothing changed (a refusal, or a failure that committed nothing); or unknown. After "unknown" the one correct step is `axs resubmit ID`, which submits the same draft again. The same id with the same bytes returns the original admission; the same id with other bytes is refused. A correction is a new record that cites the old one.
+
+Every change of the commons' state is one event in an append-only journal, committed in the same transaction as the change, and chained by hashes. A file that a command puts in place outside the store on its way (the bytes of an artifact before it is registered, a draft, an enrollment file) is not state until its event is committed, and it may remain after a command that failed. A command that only reads appends no event, and neither does a refusal. Two things are kept beside the journal and are not part of it: the latest refusals, which `axs status` counts, and the time of each participant's latest reading command, a marker in its work folder. `axs worklist` is more than a read: the first time it shows a record to a recipient, that presentation is an event. Every state of a record, an artifact or an enrollment that the commons reports (a record's admission, presentation and reception per recipient among them) can be rebuilt from the journal alone.
+
+The audit is a separate program. It imports only the standard library and the three small modules that define canonical form, the event hash and the vocabulary; it opens the store by itself, replays the journal with its own code and compares. The audit shares no code with the rules that decide or with the code that stores, so a mistake there cannot hide itself. A mistake in one of the three shared modules would be common to both sides, which is why those three are kept small and each has unit tests of its own.
+
+This rules out: editing or deleting a record, a state held only in a derived table, an event written outside the transaction of its change, and any "repair" command that alters history. It costs storage that only grows, and a second implementation of the state rules that must be kept in step with the first; that second implementation is the point.
+
+What would reopen this: a need for expiry or deletion of records (the specification lists it as left out). It would need its own event types so that the journal still explains every state.
