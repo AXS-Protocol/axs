@@ -164,6 +164,11 @@ class ArgumentBytes(unittest.TestCase):
             self.check_bytes(c, "unknown_record", *args)
         self.check_submit(c, "unknown_cause", ["--cause", b"\xff"])
 
+    def test_repeated_undecodable_cause_is_a_logged_form_refusal(self) -> None:
+        c = Commons(self, "alice", "bob")
+        self.check_submit(c, "invalid_record", ["--cause", b"\xff", "--cause", b"\xff"])
+        self.assertEqual(c.query("SELECT code FROM refusals"), [("invalid_record",)])
+
     def test_undecodable_id(self) -> None:
         self.check_submit(Commons(self, "alice", "bob"), "invalid_record", [], uid=b"\xff")
 

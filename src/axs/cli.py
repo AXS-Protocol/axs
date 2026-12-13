@@ -88,7 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             diagnostic += f" Admitted record: {progress.admitted_id}."
         diagnostics = [diagnostic]
     for line in diagnostics:
-        with suppress(OSError):
+        with suppress(OSError, KeyboardInterrupt):
             _write(2, (line + "\n").encode("utf-8", "replace"))
     return status
 
@@ -131,6 +131,15 @@ def _dispatch(args: argparse.Namespace, progress: Progress) -> Ending:
         elif args.command_name == "submit" and failure.committed == COMMITTED_UNKNOWN:
             failure = dataclasses.replace(
                 failure, next="Repeat the identical submit with the same ID."
+            )
+        elif args.command_name == "enroll" and failure.committed == COMMITTED_UNKNOWN:
+            failure = dataclasses.replace(
+                failure,
+                next=(
+                    f"Run bin/{args.name} whoami in the same commons. "
+                    f"If it confirms {args.name}, enrollment succeeded. "
+                    "Retry the same enroll only if it reports not_enrolled."
+                ),
             )
         return failure
 

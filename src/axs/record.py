@@ -225,7 +225,7 @@ def duplicate_problem(member: str, values: tuple[str, ...]) -> str | None:
     seen: set[str] = set()
     for value in values:
         if value in seen:
-            return f"Member {member} names {value} twice."
+            return f"Member {member} names {value!r} twice."
         seen.add(value)
     return None
 
