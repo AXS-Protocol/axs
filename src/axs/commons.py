@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Concatenate, NoReturn, ParamSpec
 
-from axs import __version__, enrollment, rules, signal, store
+from axs import __version__, artifacts, audit, enrollment, rules, signal, store
 from axs import vocabulary as v
 from axs.canonical import CanonicalError, JsonObject, JsonValue, parse
 from axs.fault import fault_point as _fault_point
@@ -33,7 +33,7 @@ from axs.outcome import (
     RefusalError,
     Success,
 )
-from axs.record import FormError, Record, is_uuid, record_from_bytes
+from axs.record import FormError, Record, Ref, is_uuid, record_from_bytes
 from axs.rules import Admission, Candidate, Claim, Duplicate
 from axs.store import RecordRow, Store, Transaction
 
@@ -268,6 +268,7 @@ class SubmitRequest:
     body_file: str | None = None
     body_bytes: bytes | None = None
     causes: tuple[str, ...] = ()
+    refs: tuple[str, ...] = ()
     record_id: str | None = None
     subject: str | None = None
 
@@ -390,7 +391,7 @@ def _decide_before_drafting(
 def _candidate(ctx: Context, name: str, request: SubmitRequest) -> Candidate:
     """Build the candidate record from the arguments of ``submit``.
 
-    Recipients are sorted before drafting.
+    Recipients are sorted; each ref's size is that of its stored file, 0 when there is none.
     """
     record_id = request.record_id.lower() if request.record_id is not None else str(uuid.uuid4())
     causes = tuple(request.causes)
@@ -402,9 +403,14 @@ def _candidate(ctx: Context, name: str, request: SubmitRequest) -> Candidate:
         body=_body(ctx, name, request),
         subject=request.subject,
         causes=causes,
-        refs=(),
+        refs=tuple(_ref(ctx, value) for value in request.refs),
         exchange=None if causes else record_id,
     )
+
+
+def _ref(ctx: Context, value: str) -> Ref:
+    digest, separator, name = value.partition(":")
+    return Ref(digest, artifacts.stored_size(ctx.folder, digest), name if separator else None)
 
 
 def _body(ctx: Context, name: str, request: SubmitRequest) -> str:
@@ -1009,6 +1015,55 @@ def pending(ctx: Context) -> Success:
     return Success({"owed_by_me": owed_by, "owed_to_me": owed_to})
 
 
+# artifacts
+
+
+@_operation("artifact put")
+def artifact_put(ctx: Context, file_name: str) -> Success:
+    """Store a file of the caller's outgoing folder as an artifact."""
+    name = verify_enrollment(ctx)
+    _check(rules.check_file_name(file_name))
+    digest, size = artifacts.put(ctx.folder, name, file_name)
+    with _store(ctx, writable=True) as opened, opened.writing():
+        _verify(opened, ctx)
+        duplicate = opened.artifact_size(digest) is not None
+        if not duplicate:
+            opened.store_artifact(digest, size, name, ctx.clock())
+    return Success(
+        {
+            "artifact": {"sha256": digest, "size": size},
+            "name": file_name,
+            "ref": f"{digest}:{file_name}",
+            "duplicate": duplicate,
+        }
+    )
+
+
+@_operation("artifact get")
+def artifact_get(ctx: Context, digest: str, source: str | None = None) -> Success:
+    """Copy an artifact into the caller's incoming folder and check its digest."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        name = _verify(opened, ctx)
+        _check(rules.check_digest_argument(digest))
+        size = opened.artifact_size(digest)
+        if size is None:
+            raise RefusalError(v.UNKNOWN_ARTIFACT, f"No artifact with digest {digest} is stored.")
+        filename = _reference_name(_found(opened, source), digest) if source is not None else None
+    path = artifacts.get(ctx.folder, name, digest, size, filename)
+    return Success({"artifact": {"sha256": digest, "size": size}, "file": path})
+
+
+def _reference_name(row: RecordRow, digest: str) -> str | None:
+    try:
+        record = record_from_bytes(row.data)
+    except FormError as error:
+        raise FailureError(v.STORAGE_ERROR, COMMITTED_NO, f"Invalid record {row.label}.") from error
+    for ref in record.refs:
+        if ref.sha256 == digest:
+            return ref.name
+    raise RefusalError(v.INVALID_ARGUMENT, f"Record {row.label} does not cite {digest}.")
+
+
 def _prepare_signal(
     ctx: Context, opened: Store, candidate: Candidate, target: str, deadline: float
 ) -> tuple[str, tuple[str, ...]] | str | None:
@@ -1194,6 +1249,33 @@ def status(ctx: Context) -> Success:
             "shared_markers": [*sorted(shared)],
             "refusals": {"last_24h": counts},
         }
+    return Success(reply)
+
+
+# audit
+
+
+@_operation("audit")
+def audit_commons(ctx: Context, *, check_artifacts: bool) -> Success:
+    """Run the independent audit; a defect ends with failure ``audit_failed``."""
+    if ctx.caller is not None:
+        verify_enrollment(ctx)
+    try:
+        result = audit.run(ctx.folder, check_artifacts=check_artifacts)
+    except audit.AuditUnavailableError as error:
+        raise FailureError(v.COMMONS_UNAVAILABLE, COMMITTED_NO, str(error)) from error
+    if isinstance(result, audit.Defect):
+        raise FailureError(v.AUDIT_FAILED, COMMITTED_NO, result.detail, position=result.position)
+    reply: JsonObject = {
+        "audit": "pass",
+        "events": result.events,
+        "events_by_type": dict(result.events_by_type),
+        "records": result.records,
+        "position": result.position,
+        "hash": result.hash,
+    }
+    if result.artifacts_rehashed is not None:
+        reply["artifacts_rehashed"] = result.artifacts_rehashed
     return Success(reply)
 
 

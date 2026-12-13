@@ -110,6 +110,17 @@ class Commons:
         rows = self.query("SELECT payload FROM events WHERE type = ? ORDER BY position", event_type)
         return [json.loads(row[0]) for row in rows]
 
+    def audit(self, *options: str) -> Ending:
+        """Run the audit on this commons in this process."""
+        return cli.run(["audit", "--commons", self.folder, *options])
+
+    def copy(self) -> str:
+        """Return a byte copy of the commons folder inside this test's temporary folder."""
+        target = tempfile.mkdtemp(prefix="copy-", dir=self.temporary)
+        os.rmdir(target)
+        shutil.copytree(self.folder, target, symlinks=True)
+        return target
+
 
 def environment(**extra: str) -> dict[str, str]:
     """Return an environment that imports axs from the repository."""

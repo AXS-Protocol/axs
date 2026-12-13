@@ -23,10 +23,12 @@ from axs.record import (
     duplicate_problem,
     exchange_problem,
     id_problem,
+    is_digest,
     is_uuid,
     kind_problem,
     own_exchange_problem,
     recipients_problem,
+    refs_problem,
     subject_problem,
 )
 
@@ -155,6 +157,7 @@ class AdmissionFacts:
     existing: Admission | None
     enrolled_recipients: frozenset[str]
     causes: Mapping[str, CauseFacts]
+    artifact_sizes: Mapping[str, int]
     unreceived: Mapping[str, int]
 
 
@@ -184,7 +187,7 @@ def expand_all(unreceived: Mapping[str, int]) -> tuple[tuple[str, ...], tuple[st
 def decide_admission(candidate: Candidate, facts: AdmissionFacts) -> Admit | Duplicate | Refusal:
     """Decide a submission in the order of section 6.1.
 
-    Form, existing id, recipients, causes, the kind's rule, capacity.
+    Form, existing id, recipients, causes, the kind's rule, refs, capacity.
     """
     problem = candidate_form_problem(candidate, facts)
     if problem is not None:
@@ -192,7 +195,7 @@ def decide_admission(candidate: Candidate, facts: AdmissionFacts) -> Admit | Dup
     record = resolve(candidate, facts)
     if facts.existing is not None:
         return _existing(candidate, record, facts.existing)
-    for check in (_recipients, _causes, _kind_rule, _capacity):
+    for check in (_recipients, _causes, _kind_rule, _refs, _capacity):
         refusal = check(candidate, facts)
         if refusal is not None:
             return refusal
@@ -206,7 +209,7 @@ def form_record(candidate: Candidate, caller: str) -> Record | Refusal:
 
     Only the form is checked; every other check happens at admission.
     """
-    facts = AdmissionFacts(caller, None, frozenset(), {}, {})
+    facts = AdmissionFacts(caller, None, frozenset(), {}, {}, {})
     problem = candidate_form_problem(candidate, facts)
     if problem is not None:
         return Refusal(v.INVALID_RECORD, problem)
@@ -227,7 +230,7 @@ def candidate_form_problem(candidate: Candidate, facts: AdmissionFacts) -> str |
         subject_problem(candidate.subject),
         body_problem(candidate.body),
         _causes_problem(candidate, facts),
-        "References are unavailable." if candidate.refs else None,
+        refs_problem(candidate.refs),
     )
     return next((problem for problem in problems if problem is not None), None)
 
@@ -372,6 +375,22 @@ def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
                     v.NOTHING_TO_RELEASE,
                     f"No cited request or question by {author} asks {name} for an answer.",
                 )
+    return None
+
+
+def _refs(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
+    """Every ref names a stored artifact, with its stored size."""
+    for ref in candidate.refs:
+        stored = facts.artifact_sizes.get(ref.sha256)
+        if stored is None:
+            return Refusal(
+                v.UNKNOWN_ARTIFACT, f"Ref {ref.sha256} names an artifact that is not stored."
+            )
+        if ref.size != stored:
+            return Refusal(
+                v.UNKNOWN_ARTIFACT,
+                f"Ref {ref.sha256} states size {ref.size}, but the artifact has {stored} bytes.",
+            )
     return None
 
 
@@ -578,6 +597,13 @@ def check_file_name(name: str) -> Refusal | None:
     return None
 
 
+def check_digest_argument(text: str) -> Refusal | None:
+    """An artifact argument is a SHA-256 in lower-case hex."""
+    if not is_digest(text):
+        return Refusal(v.INVALID_ARGUMENT, f"Argument SHA256 {text!r} is not a lower-case SHA-256.")
+    return None
+
+
 def parse_signal_command(text: str) -> tuple[str, ...] | Refusal:
     """Return a signal command: a JSON array of 1 to 16 strings without NUL."""
     refusal = Refusal(
@@ -657,3 +683,16 @@ def signal_outcome(returncode: int | None) -> str:
     if returncode is None:
         return v.OUTCOME_UNKNOWN
     return v.OUTCOME_QUEUED if returncode == 0 else v.OUTCOME_FAILED
+
+
+# Artifacts (section 7).
+
+
+def check_artifact_size(name: str, size: int) -> Refusal | None:
+    """An artifact is at most 8 MiB."""
+    if size > v.ARTIFACT_BYTES:
+        return Refusal(
+            v.ARTIFACT_TOO_LARGE,
+            f"File {name} has more than the artifact limit of {v.ARTIFACT_BYTES} bytes.",
+        )
+    return None
