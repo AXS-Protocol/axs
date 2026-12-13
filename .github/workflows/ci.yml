@@ -67,8 +67,10 @@ jobs:
               echo "::error::the range $range holds no commits; nothing would be assessed"
               exit 1
             fi
-          elif [ "$EVENT" = pull_request ]; then
-            echo "::error::the pull request base $base is not in the clone"
+          elif [[ $EVENT = push && $base = 0000000000000000000000000000000000000000 ]]; then
+            range=$head
+          elif [[ $EVENT = push || $EVENT = pull_request ]]; then
+            echo "::error::the base commit is missing or unavailable"
             exit 1
           fi
           echo "range=$range" >> "$GITHUB_OUTPUT"
@@ -79,12 +81,17 @@ jobs:
         env:
           RANGE: ${{ steps.range.outputs.range }}
           HEAD_SHA: ${{ steps.range.outputs.head }}
+          MAIN: ${{ github.repository == 'AXS-Protocol/axs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         run: |
           if [ -n "$RANGE" ]; then
-            python -I -B tools/ci/history.py --range "$RANGE"
+            set -- --range "$RANGE"
           else
-            python -I -B tools/ci/history.py --commit "$HEAD_SHA"
+            set -- --commit "$HEAD_SHA"
           fi
+          if [ "$MAIN" = true ]; then
+            set -- "$@" --merged "$HEAD_SHA"
+          fi
+          python -I -B tools/ci/history.py "$@"
       - name: gitleaks over the same commits
         if: ${{ !cancelled() && steps.range.outcome == 'success' }}
         env:

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests.ci.support import CONTRIBUTOR, git, git_env, tool
+import yaml
+from tests.ci.support import CONTRIBUTOR, REPO, git, git_env, tool
 from tools.ci.history import identity_issue
 
 # Built from parts so that this file does not itself carry what the gates look for.
@@ -43,6 +46,50 @@ class HistoryGate(unittest.TestCase):
         done = tool("history", *args, cwd=self.repo)
         return done.returncode, done.stdout + done.stderr
 
+    def select_range(self, event: str, base: str, head: str) -> tuple[int, str]:
+        workflow = yaml.safe_load((REPO / ".github/workflows/ci.yml").read_text("utf-8"))
+        script = next(
+            step["run"]
+            for step in workflow["jobs"]["hygiene"]["steps"]
+            if step.get("id") == "range"
+        )
+        output = self.repo / "outputs"
+        output.write_text("")
+        env = dict(
+            os.environ,
+            EVENT=event,
+            PR_BASE=base,
+            PR_HEAD=head,
+            PUSH_BEFORE=base,
+            PUSH_AFTER=head,
+            SHA=head,
+            GITHUB_OUTPUT=str(output),
+        )
+        done = subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", script],
+            env=env,
+            cwd=self.repo,
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
+        outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        return done.returncode, outputs.get("range", "")
+
+    def test_initial_push_assesses_every_reachable_commit(self) -> None:
+        earlier = self.commit("a", "a\n", "Change\n\n" + TRAILER)
+        head = self.commit("a", "b\n", "Repair")
+        self.assertEqual(self.select_range("workflow_dispatch", "", head), (0, ""))
+        self.assertEqual(self.select_range("push", self.base, head), (0, f"{self.base}..{head}"))
+        self.assertEqual(self.select_range("push", "0" * 40, head), (0, head))
+        status, out = self.gate("--range", head)
+        self.assertEqual(status, 1, out)
+        self.assertIn(earlier[:7], out)
+
+    def test_unavailable_push_base_fails_closed(self) -> None:
+        status, _ = self.select_range("push", "a" * 40, self.base)
+        self.assertNotEqual(status, 0)
+
     def test_baseline_linear_clean_range_passes(self) -> None:
         head = self.commit("a.txt", "a\n", "Add a")
         status, out = self.gate("--range", f"{self.base}..{head}")
@@ -54,6 +101,30 @@ class HistoryGate(unittest.TestCase):
         head = self.commit("a.txt", "a\n", "Add a", author=author, committer=OTHER)
         status, out = self.gate("--commit", head)
         self.assertEqual(status, 0, out)
+
+    def test_host_identity_is_only_a_committer_on_main(self) -> None:
+        host = ("GitHub", "noreply@github.com")
+        head = self.commit("a.txt", "a", "Add a", committer=host)
+        self.assertEqual(self.gate("--commit", head)[0], 1)
+        self.assertEqual(self.gate("--merged", self.base, "--commit", head)[0], 1)
+        self.assertEqual(self.gate("--merged", head, "--commit", head)[0], 0)
+        for name, address in (host, ("GitHub", "other@example.org"), ("Host", host[1])):
+            for role in ("author", "committer"):
+                if role == "committer" and (name, address) == host:
+                    continue
+                with self.subTest(role=role, name=name, address=address):
+                    head = self.commit(
+                        "a.txt", name + address + role, "Change", **{role: (name, address)}
+                    )
+                    status, out = self.gate("--merged", head, "--commit", head)
+                    self.assertEqual(status, 1, out)
+                    self.assertIn(f": {role} identity", out)
+
+    def test_unrelated_trailer_is_refused(self) -> None:
+        head = self.commit("a.txt", "a", "Add a\n\nReviewed-by: Contributor")
+        status, out = self.gate("--commit", head)
+        self.assertEqual(status, 1, out)
+        self.assertIn("trailer", out)
 
     def test_absent_name_and_control_character_are_malformed(self) -> None:
         for name in ("", "   ", "x\tname"):

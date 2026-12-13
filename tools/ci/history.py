@@ -9,6 +9,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
+HOST = ("GitHub", "noreply@github.com")
 ATOM = r"[\w!#$%&'*+/=?^`{|}~-]+"
 LABEL = r"[^\W_](?:[^\W_]|-(?=[^\W_]|-))*"
 EMAIL_ADDRESS = re.compile(rf"{ATOM}(?:\.{ATOM})*@{LABEL}(?:\.{LABEL})+")
@@ -28,6 +29,8 @@ def identity_issue(name: str, email: str) -> str | None:
         or not EMAIL_ADDRESS.fullmatch(email)
     ):
         return "is malformed"
+    if name.casefold() == HOST[0].casefold() or email.casefold() == HOST[1]:
+        return "identifies the host"
     local, domain = email.casefold().split("@")
     if AUTOMATION.search(name) or AUTOMATION.search(local):
         return "identifies automation"
@@ -50,7 +53,7 @@ MACHINE_PATH = re.compile(
     r"|/tmp/[^/\s]+-[0-9]+/"
 )
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-SEP = "\x1f"
+SEP = "\x00"
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,7 @@ class Commit:
     author: tuple[str, str]
     committer: tuple[str, str]
     message: str
+    trailers: str
 
 
 def git(*args: str) -> str:
@@ -80,10 +84,10 @@ def commits(selector: list[str]) -> list[Commit]:
     shas = git("rev-list", "--reverse", *selector).split()
     found = []
     for sha in shas:
-        fields = SEP.join(["%H", "%P", "%an", "%ae", "%cn", "%ce", "%B"])
+        fields = "%x00".join(["%H", "%P", "%an", "%ae", "%cn", "%ce", "%(trailers:only)", "%B"])
         raw = git("show", "-s", f"--format={fields}", sha)
-        sha_, parents, an, ae, cn, ce, message = raw.split(SEP, 6)
-        found.append(Commit(sha_, tuple(parents.split()), (an, ae), (cn, ce), message))
+        sha_, parents, an, ae, cn, ce, trailers, message = raw.split(SEP, 7)
+        found.append(Commit(sha_, tuple(parents.split()), (an, ae), (cn, ce), message, trailers))
     return found
 
 
@@ -104,16 +108,20 @@ def added_lines(commit: Commit) -> list[tuple[str, str]]:
     return found
 
 
-def findings(commit: Commit) -> list[str]:
+def findings(commit: Commit, *, merged: bool) -> list[str]:
     """Every finding of one commit, one line each."""
     short = commit.sha[:12]
     found = []
     if len(commit.parents) > 1:
         found.append(f"{short}: merge commit; the history of main is linear")
     for role, who in (("author", commit.author), ("committer", commit.committer)):
+        if merged and role == "committer" and who == HOST:
+            continue
         issue = identity_issue(*who)
         if issue:
             found.append(f"{short}: {role} identity {issue}")
+    if commit.trailers.strip():
+        found.append(f"{short}: message has a trailer")
     for number, line in enumerate(commit.message.split("\n"), start=1):
         if ATTRIBUTION.search(line):
             found.append(f"{short}: message line {number}: attribution")
@@ -129,22 +137,30 @@ def main(argv: list[str] | None = None) -> int:
     """Check the selected commits and return the exit status."""
     parser = argparse.ArgumentParser(description="The history gate.")
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--range", help="BASE..HEAD")
+    group.add_argument("--range", help="BASE..HEAD or a full commit ID and all its ancestors")
     group.add_argument("--commit", help="one commit")
+    parser.add_argument("--merged", help="full commit ID of the verified main tip")
     args = parser.parse_args(argv)
-    if args.range is not None and (args.range.count("..") != 1 or "..." in args.range):
-        print("history: --range must be BASE..HEAD", file=sys.stderr)
+    if args.merged is not None and not re.fullmatch(r"[0-9a-f]{40}", args.merged):
+        parser.error("--merged requires a full commit ID")
+    if (
+        args.range is not None
+        and not re.fullmatch(r"[0-9a-f]{40}", args.range)
+        and (args.range.count("..") != 1 or "..." in args.range)
+    ):
+        print("history: --range must be BASE..HEAD or a full commit ID", file=sys.stderr)
         return 2
     selector = [args.range] if args.range is not None else ["-1", args.commit]
     try:
         selected = commits(selector)
+        merged = set(git("rev-list", args.merged).split()) if args.merged else set()
     except RuntimeError as error:
         print(f"history: cannot read the commits: {error}", file=sys.stderr)
         return 2
     if not selected:
         print("history: the range holds no commits; nothing was assessed", file=sys.stderr)
         return 2
-    found = [line for commit in selected for line in findings(commit)]
+    found = [line for commit in selected for line in findings(commit, merged=commit.sha in merged)]
     for line in found:
         print(line)
     print(f"history: {len(selected)} commit(s), {len(found)} finding(s)")
