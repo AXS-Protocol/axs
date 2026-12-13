@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from axs import store
 from axs.outcome import FailureError, Progress
@@ -101,6 +103,49 @@ class StoreIdentity(unittest.TestCase):
                 opened.enroll("alice", "cli", "digest", None, 2)
             self.assertTrue(opened.is_enrolled("alice"))
             self.assertEqual(opened.head()[0], start[0] + 1)
+
+
+class RefusalOnVersionOne(unittest.TestCase):
+    def setUp(self) -> None:
+        self.c = Commons(self, "alice", "bob")
+        self.record = self.c.submit("alice", "bob")
+        with closing(self.c.connect()) as conn:
+            conn.executescript("DROP TABLE markers; DROP TABLE skips; PRAGMA user_version=1;")
+
+    def test_refused_reads_keep_the_note_without_migrating(self) -> None:
+        c = self.c
+        with patch.dict(os.environ, AXS_SESSION="invalid marker"):
+            for args in (
+                ("worklist",),
+                ("receipt", self.record["id"]),
+                ("await", self.record["id"], "--until", "received", "--seconds", "0"),
+                ("watch", "--seconds", "0"),
+                ("pending",),
+                ("status",),
+            ):
+                with self.subTest(command=args[0]):
+                    c.refused_as("bob", "invalid_argument", *args)
+                    self.assertEqual(
+                        c.query("SELECT command, code FROM refusals ORDER BY id DESC LIMIT 1"),
+                        [(args[0], "invalid_argument")],
+                    )
+                    self.assertEqual(c.query("PRAGMA user_version"), [(1,)])
+
+    def test_first_presentation_upgrades_and_preserves_the_refusal(self) -> None:
+        c = self.c
+        c.refused_as("bob", "unknown_record", "receipt", "alice-2")
+        before = c.head()
+        self.assertEqual(c.query("PRAGMA user_version"), [(1,)])
+        (item,) = c.ok_as("bob", "worklist")["items"]
+        self.assertEqual(item["label"], self.record["label"])
+        self.assertEqual(c.query("PRAGMA user_version"), [(2,)])
+        self.assertEqual(
+            c.query("SELECT command, code FROM refusals"), [("receipt", "unknown_record")]
+        )
+        self.assertEqual(
+            c.query("SELECT position, type, previous FROM events ORDER BY position DESC LIMIT 1"),
+            [(before[0] + 1, "record.presented", before[1])],
+        )
 
 
 class PendingQueries(unittest.TestCase):
