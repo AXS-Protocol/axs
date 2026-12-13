@@ -13,6 +13,50 @@ from .support import Commons
 
 
 class ProtocolBoundary(unittest.TestCase):
+    def test_parent_after_directory_link_uses_the_opened_commons(self) -> None:
+        c = Commons(self, "alice")
+        child = Path(c.folder, "child")
+        child.mkdir()
+        link = Path(c.temporary, "left", "link")
+        link.parent.mkdir()
+        link.symlink_to(child)
+        alias = link / ".." / "enrollments" / "alice.json"
+        self.assertTrue(alias.samefile(c.enrollment("alice")))
+        result = c.run("whoami", "--enrollment", str(alias))
+        self.assertEqual(result.exit_status(), 0, result.document())
+        self.assertEqual(result.document()["commons"], c.ok_as("alice", "whoami")["commons"])
+
+    def test_init_at_the_filesystem_basename_limit(self) -> None:
+        c = Commons(self)
+        maximum = os.pathconf(c.temporary, "PC_NAME_MAX")
+        target = Path(c.temporary, "x" * maximum)
+        target.mkdir()
+        result = c.run("init", "--commons", str(target), "--name", "team")
+        self.assertEqual(result.exit_status(), 0, result.document())
+        self.assertTrue((target / "commons.sqlite").is_file())
+
+    def test_enrollment_reuses_only_real_work_directories(self) -> None:
+        for kind in ("file", "link"):
+            with self.subTest(kind=kind):
+                c = Commons(self)
+                before = c.head()
+                outgoing = Path(c.folder, "work", "bob", "outgoing")
+                outgoing.parent.mkdir()
+                if kind == "file":
+                    outgoing.touch()
+                else:
+                    outgoing.symlink_to(c.temporary)
+                result = c.run("enroll", "--commons", c.folder, "bob")
+                self.assertEqual(result.exit_status(), 3, result.document())
+                self.assertEqual(result.document()["failure"]["code"], "file_error")
+                self.assertEqual(c.head(), before)
+                self.assertFalse(Path(c.enrollment("bob")).exists())
+                self.assertFalse(Path(c.folder, "bin", "bob").exists())
+                outgoing.unlink()
+                outgoing.mkdir()
+                c.enroll("bob")
+                self.assertEqual(c.ok_as("bob", "whoami")["participant"], "bob")
+
     def test_unproven_outside_commons_precedes_location(self) -> None:
         c = Commons(self, "a")
         path = Path(c.temporary, "misplaced.json")

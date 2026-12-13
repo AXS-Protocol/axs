@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -117,6 +118,25 @@ class Wrapper(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["participant"], "alice")
+
+    def test_wrapper_preserves_colon_in_package_directory(self) -> None:
+        c = Commons(self)
+        for name, folder in (("alice", "plain"), ("bob", "root:with space")):
+            with self.subTest(folder=folder):
+                package = Path(c.temporary, folder, "axs")
+                shutil.copytree(Path(enrollment.__file__).parent, package)
+                with mock.patch.object(enrollment, "__file__", str(package / "enrollment.py")):
+                    wrapper = c.enroll(name)["command"]
+                done = subprocess.run(
+                    [wrapper, "whoami"],
+                    cwd=c.temporary,
+                    env={"PATH": "/usr/bin:/bin"},
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(json.loads(done.stdout)["participant"], name)
 
     def test_version_and_module_entry(self) -> None:
         status, document, raw = run_axs(["version"])

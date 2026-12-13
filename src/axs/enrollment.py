@@ -61,9 +61,12 @@ _WRAPPER = """#!/bin/sh
 # Runs axs as participant {name} of commons {commons}, with the axs that enrolled it.
 AXS_ENROLLMENT={enrollment}
 export AXS_ENROLLMENT
-PYTHONPATH={package_root}${{PYTHONPATH:+:$PYTHONPATH}}
-export PYTHONPATH
-exec {python} -P -m axs "$@"
+exec {python} -I -S -c '
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from axs.cli import main
+raise SystemExit(main())
+' {package_root} "$@"
 """
 
 
@@ -274,7 +277,7 @@ def check_new_commons(target: str) -> None:
 def stage_commons(target: str, identity: JsonObject) -> str:
     """Build the layout of a new commons beside ``target`` and return the staging folder."""
     parent = os.path.dirname(target)
-    staging = tempfile.mkdtemp(prefix=f".{os.path.basename(target)}.", dir=parent)
+    staging = tempfile.mkdtemp(prefix=".axs-", dir=parent)
     try:
         with folder(staging) as fd:
             for name in (ARTIFACTS, ENROLLMENTS, BIN, WORK):
@@ -330,8 +333,11 @@ def make_work_folders(commons: str, name: str) -> None:
 
 def _make_folder(parent_fd: int, name: str) -> None:
     """Create a private folder unless it already exists."""
-    with contextlib.suppress(FileExistsError):
+    try:
         os.mkdir(name, PRIVATE_FOLDER, dir_fd=parent_fd)
+    except FileExistsError:
+        if not stat.S_ISDIR(os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode):
+            raise
 
 
 def write_enrollment(commons: str, name: str, document: JsonObject) -> str:
