@@ -9,7 +9,15 @@ import re
 from dataclasses import dataclass
 
 from axs import vocabulary
-from axs.canonical import CanonicalError, JsonObject, JsonValue, canonical, parse, sha256_hex
+from axs.canonical import (
+    SAFE_INTEGER,
+    CanonicalError,
+    JsonObject,
+    JsonValue,
+    canonical,
+    parse,
+    sha256_hex,
+)
 
 UUID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -203,8 +211,12 @@ def refs_problem(refs: tuple[Ref, ...]) -> str | None:
             return f"Member refs holds {ref.sha256!r}, which is not a lower-case SHA-256."
         if ref.name is not None and not vocabulary.is_file_name(ref.name):
             return f"Member refs gives artifact {ref.sha256} an invalid file name."
-        if ref.size < 0:
-            return f"Member refs gives artifact {ref.sha256} a negative size."
+        if (
+            not isinstance(ref.size, int)
+            or isinstance(ref.size, bool)
+            or not 0 <= ref.size <= SAFE_INTEGER
+        ):
+            return f"Member refs requires a nonnegative safe integer size for {ref.sha256}."
     return duplicate_problem("refs", tuple(ref.sha256 for ref in refs))
 
 

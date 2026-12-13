@@ -120,7 +120,7 @@ def _checked(value: object) -> JsonValue:
 def _checked_integer(value: int) -> int:
     """Return ``value`` if it lies within the range RFC 8785 represents exactly."""
     if abs(value) > SAFE_INTEGER:
-        raise CanonicalError(f"The integer {value} is outside the range AXS accepts.")
+        raise CanonicalError("The integer is outside the range AXS accepts.")
     return value
 
 

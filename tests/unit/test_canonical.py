@@ -50,6 +50,11 @@ class CanonicalForm(unittest.TestCase):
         value = {"z": "1", "a": [2]}
         self.assertEqual(fingerprint(value), hashlib.sha256(b'{"a":[2],"z":"1"}').hexdigest())
 
+    def test_oversized_integer_raises_the_domain_error(self) -> None:
+        for value in (10**5000, -(10**5000)):
+            with self.assertRaises(CanonicalError):
+                canonical(value)
+
 
 class StrictParsing(unittest.TestCase):
     """The four refusals of section 4.2 and the other limits of the parser."""

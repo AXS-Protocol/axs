@@ -108,7 +108,7 @@ The **form** of a record is everything above that the record alone shows: the me
 
 ### 4.2 Canonical bytes and fingerprint
 
-The canonical bytes of a record are its JSON Canonicalization Scheme form (RFC 8785): members sorted by name, no insignificant white space, UTF-8, shortest string escapes. A record contains only objects, arrays, strings and integers, so no number formatting question arises. A draft file holds exactly the canonical bytes of its record. Wherever a record is read from bytes, which is when a draft is submitted again, bytes that are not canonical, or that hold a duplicate member name, a non-integer number, a lone surrogate or nesting deeper than 8, are refused `invalid_record`.
+The canonical bytes of a record are its JSON Canonicalization Scheme form (RFC 8785): members sorted by name, no insignificant white space, UTF-8, shortest string escapes. A record contains only objects, arrays, strings and integers from -9,007,199,254,740,991 to 9,007,199,254,740,991, the integers RFC 8785 writes exactly, so no number formatting question arises. A draft file holds exactly the canonical bytes of its record. Wherever a record is read from bytes, which is when a draft is submitted again, bytes that are not canonical, or that hold a duplicate member name, a non-integer number, an integer outside that range, a lone surrogate or nesting deeper than 8, are refused `invalid_record`.
 
 The **fingerprint** is the SHA-256 of the canonical bytes, in lower-case hex.
 
