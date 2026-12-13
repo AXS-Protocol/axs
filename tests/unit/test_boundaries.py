@@ -1,15 +1,17 @@
-"""The pure import boundary, read from each module's imports with ``ast``."""
+"""The two import boundaries, read from each module's imports with ``ast``."""
 
 from __future__ import annotations
 
 import ast
+import sys
 import unittest
 
 from .support import PACKAGE
 
 PURE = ("rules", "record", "canonical")
 NO_IO = {"sqlite3", "os", "pathlib", "subprocess", "time", "socket", "io", "shutil", "tempfile"}
-NOT_FROM_PURE = {"store", "commons", "cli", "enrollment", "artifacts", "signal", "audit", "fault"}
+NOT_FROM_PURE = {"store", "commons", "cli", "enrollment", "artifacts", "signal", "audit"}
+AUDIT_MAY_IMPORT = {"canonical", "journal", "vocabulary"}
 
 
 def imports_of(module: str) -> set[str]:
@@ -63,7 +65,7 @@ def closure(module: str) -> set[str]:
 
 
 class ImportBoundaries(unittest.TestCase):
-    """The pure modules import no I/O."""
+    """Boundary 1: the pure modules import no I/O. Boundary 2: the audit shares no code."""
 
     def test_reader_sees_imports(self) -> None:
         self.assertIn("sqlite3", imports_of("store"))
@@ -76,6 +78,19 @@ class ImportBoundaries(unittest.TestCase):
                 reached = closure(module)
                 self.assertEqual(reached & NO_IO, set(), "an I/O module is imported")
                 self.assertEqual(reached & NOT_FROM_PURE, set(), "an I/O module of axs is imported")
+
+    def test_audit_imports_only_the_allowed_modules(self) -> None:
+        direct = imports_of("audit")
+        own = direct & package_modules()
+        self.assertTrue(own <= AUDIT_MAY_IMPORT, own - AUDIT_MAY_IMPORT)
+        reached = closure("audit") & package_modules()
+        self.assertTrue(reached <= AUDIT_MAY_IMPORT, reached - AUDIT_MAY_IMPORT)
+        outside = direct - package_modules() - {"axs", "__future__"}
+        self.assertTrue(outside <= sys.stdlib_module_names, outside - sys.stdlib_module_names)
+
+    def test_audit_shares_nothing_with_the_admission_path(self) -> None:
+        for forbidden in ("rules", "record", "commons", "store"):
+            self.assertNotIn(forbidden, closure("audit"))
 
 
 if __name__ == "__main__":
