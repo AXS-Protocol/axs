@@ -1,0 +1,367 @@
+"""The AXS command line (Appendix A), argument parsing and output."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import os
+import sys
+from collections.abc import Callable, Sequence
+from contextlib import suppress
+from typing import Any, NoReturn
+
+from axs import __version__, commons, rules
+from axs import vocabulary as v
+from axs.outcome import (
+    COMMITTED_NO,
+    COMMITTED_UNKNOWN,
+    Body,
+    Ending,
+    Failure,
+    FailureError,
+    Progress,
+    Publication,
+    RefusalError,
+    Success,
+    Usage,
+    exception_cause,
+)
+
+ENROLLMENT_VARIABLE = "AXS_ENROLLMENT"
+STDIN_CHUNK = 1 << 16
+
+Handler = Callable[[argparse.Namespace, Progress], Ending]
+
+
+class UsageError(Exception):
+    """The command line is wrong; the message says how."""
+
+
+class HelpRequestedError(Exception):
+    """Return the selected parser's help through the normal JSON writer."""
+
+
+class _Parser(argparse.ArgumentParser):
+    """An argument parser that reports errors as UsageError instead of exiting."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs, add_help=False, allow_abbrev=False)
+        self.add_argument("--help", action="help", help="show this command's usage")
+
+    def print_help(self, file: Any = None) -> NoReturn:
+        raise HelpRequestedError(self.format_help().rstrip())
+
+    def error(self, message: str) -> NoReturn:
+        """Raise the error instead of printing it and exiting."""
+        raise UsageError(f"{self.prog}: {message}")
+
+
+class _Once(argparse.Action):
+    """Store an option's value, refusing the option when it is given twice."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[object] | None,
+        option_string: str | None = None,
+    ) -> None:
+        """Store the value once."""
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} is given more than once")
+        setattr(namespace, self.dest, values)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one command, print its reply, and return its exit status."""
+    diagnostics: list[str] = []
+    progress = Progress(diagnostics=diagnostics)
+    ending = run(sys.argv[1:] if argv is None else list(argv), progress=progress)
+    status = ending.exit_status()
+    try:
+        _write(1, _output(ending))
+    except (OSError, KeyboardInterrupt):
+        status = v.EXIT_OUTPUT
+        diagnostic = "axs: standard output incomplete. Discard partial output."
+        if progress.admitted_id:
+            diagnostic += f" Admitted record: {progress.admitted_id}."
+        diagnostics = [diagnostic]
+    for line in diagnostics:
+        with suppress(OSError):
+            _write(2, (line + "\n").encode("utf-8", "replace"))
+    return status
+
+
+def run(argv: list[str], *, progress: Progress | None = None) -> Ending:
+    """Run one command line and return how it ended."""
+    try:
+        if argv[:1] == ["help"]:
+            topic = argv[1:]
+            if len(topic) > 1:
+                raise UsageError("axs help: expected a command")
+            if topic in (["--help"], ["help"]):
+                topic = []
+            if topic and topic[0].startswith("-"):
+                raise UsageError("axs help: expected a command")
+            argv = [*topic, "--help"]
+        args = _parser().parse_args(argv)
+    except HelpRequestedError as help_text:
+        return Success({"help": str(help_text)})
+    except UsageError as error:
+        return Usage(str(error))
+    return _dispatch(args, progress or Progress())
+
+
+def _dispatch(args: argparse.Namespace, progress: Progress) -> Ending:
+    try:
+        commons.require_platform()
+        handler: Handler = args.handler
+        return handler(args, progress)
+    except UsageError as error:
+        return Usage(str(error))
+    except RefusalError as error:
+        return error.refusal
+    except (Exception, KeyboardInterrupt) as error:
+        if progress.publication is not None:
+            return _publication_failure(error, progress.publication)
+        failure = error.failure if isinstance(error, FailureError) else _unexpected(error, progress)
+        if progress.admitted_id is not None:
+            failure = dataclasses.replace(failure, next=f"axs read {progress.admitted_id}")
+        elif args.command_name == "submit" and failure.committed == COMMITTED_UNKNOWN:
+            failure = dataclasses.replace(
+                failure, next="Repeat the identical submit with the same ID."
+            )
+        return failure
+
+
+def _unexpected(error: BaseException, progress: Progress) -> Failure:
+    """Map an unexpected exception to failure ``file_error`` or ``storage_error``."""
+    code = v.FILE_ERROR if isinstance(error, OSError) else v.STORAGE_ERROR
+    committed = COMMITTED_UNKNOWN if progress.commit_attempted else COMMITTED_NO
+    detail = f"The command ended unexpectedly: {type(error).__name__}: {error}"
+    return Failure(code, committed, detail)
+
+
+def _publication_failure(error: BaseException, publication: Publication) -> Failure:
+    """Keep the staged ID unambiguous even when the error names another file."""
+    code = v.FILE_ERROR if isinstance(error, OSError) else v.STORAGE_ERROR
+    return Failure(
+        error.failure.code if isinstance(error, FailureError) else code,
+        COMMITTED_UNKNOWN,
+        (
+            f"Publication failed ({exception_cause(error)}). "
+            f"Before continuing, compare the staged ID {publication.commons_id} "
+            "with the id in commons.json. A match means this init took effect. "
+            "A different ID means another init created the commons in that folder."
+        ),
+        next=f"Check the id in {os.path.join(publication.target, 'commons.json')!r}.",
+        position=error.failure.position if isinstance(error, FailureError) else None,
+    )
+
+
+def _output(ending: Ending) -> bytes:
+    if isinstance(ending, Body):
+        return ending.text.encode("utf-8")
+    text = json.dumps(ending.document(), indent=2, ensure_ascii=False) + "\n"
+    return text.encode("utf-8", "replace")
+
+
+def _write(fd: int, data: bytes) -> None:
+    """Bypass Python's buffers so a shutdown flush cannot replace exit 74 with 120."""
+    pending = memoryview(data)
+    while pending:
+        count = os.write(fd, pending)
+        if not count:
+            raise OSError("write made no progress")
+        pending = pending[count:]
+
+
+# Contexts.
+
+
+def _participant(args: argparse.Namespace, progress: Progress) -> commons.Context:
+    """Return the context of a participant command, or end with a usage error."""
+    if args.enrollment:
+        return commons.Context.for_enrollment(str(args.enrollment), progress)
+    path = os.environ.get(ENROLLMENT_VARIABLE)
+    if not path:
+        raise UsageError(
+            f"axs {args.command_name}: a participant command needs --enrollment FILE "
+            f"or the environment variable {ENROLLMENT_VARIABLE}"
+        )
+    return commons.Context.for_enrollment(path, progress, source=ENROLLMENT_VARIABLE)
+
+
+def _operator(args: argparse.Namespace, progress: Progress) -> commons.Context:
+    """Return the context of an operator command."""
+    return commons.Context.for_commons(str(args.commons), progress)
+
+
+# Handlers.
+
+
+def _version(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs version``."""
+    return Success({"axs": v.PROTOCOL, "version": __version__})
+
+
+def _whoami(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs whoami``."""
+    return commons.whoami(_participant(args, progress))
+
+
+def _submit(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs submit``."""
+    if not args.to:
+        raise UsageError("axs submit: --to names no recipient")
+    ctx = _participant(args, progress)
+    request = commons.SubmitRequest(
+        to=str(args.to),
+        kind=str(args.kind),
+        body=args.body
+        if args.body is not None
+        else _read_stdin().decode("utf-8", "surrogateescape"),
+        subject=args.subject,
+        causes=tuple(args.cause or ()),
+        record_id=args.id,
+    )
+    return commons.submit(ctx, request)
+
+
+def _read_stdin() -> bytes:
+    """Read standard input to its end, keeping one byte more than a body may hold."""
+    kept = bytearray()
+    stream = sys.stdin.buffer if sys.stdin is not None else None
+    if stream is None:
+        return b""
+    while chunk := stream.read(STDIN_CHUNK):
+        kept.extend(chunk[: v.BODY_BYTES + 1 - len(kept)])
+    return bytes(kept)
+
+
+def _read(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs read`` in its three forms."""
+    _check_read_form(args)
+    request = commons.ReadRequest(
+        record=args.record,
+        exchange=args.exchange,
+        since=args.since,
+        all=bool(args.all),
+        filters=rules.ReadFilters(args.author, args.kind, args.subject_contains, args.text),
+        limit=args.limit,
+    )
+    ending = commons.read(_participant(args, progress), request)
+    if args.body and isinstance(ending, Success):
+        record = ending.reply["record"]
+        if not isinstance(record, dict) or not isinstance(body := record.get("body"), str):
+            raise FailureError(v.STORAGE_ERROR, COMMITTED_NO, "Stored record body is not text.")
+        return Body(body)
+    return ending
+
+
+def _check_read_form(args: argparse.Namespace) -> None:
+    """Exactly one of RECORD, --exchange and --since leads; --all goes only with --since."""
+    prefix = "axs read:"
+    if args.body and args.record is None:
+        raise UsageError(f"{prefix} --body requires a single record")
+    filters = (args.author, args.kind, args.subject_contains, args.text)
+    if (args.record is not None or args.exchange is not None) and any(
+        x is not None for x in filters
+    ):
+        raise UsageError(f"{prefix} filters require --since without RECORD or --exchange")
+    if args.record is not None:
+        if (
+            args.exchange is not None
+            or args.since is not None
+            or args.all
+            or args.limit is not None
+        ):
+            raise UsageError(f"{prefix} RECORD takes no --exchange, --since, --all or --limit")
+        return
+    if args.exchange is not None:
+        if args.all:
+            raise UsageError(f"{prefix} --all goes with --since, not with --exchange")
+        return
+    if args.since is None:
+        raise UsageError(f"{prefix} give RECORD, --exchange RECORD or --since POSITION")
+
+
+def _init(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs init --commons DIR --name NAME``."""
+    return commons.init(str(args.commons), str(args.name), progress=progress)
+
+
+def _enroll(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs enroll --commons DIR NAME``."""
+    ctx = _operator(args, progress)
+    runtime = v.RUNTIME_UNSPECIFIED if args.runtime is None else str(args.runtime)
+    return commons.enroll(ctx, str(args.name), runtime)
+
+
+# The parser.
+
+
+def _parser() -> _Parser:
+    """Build the parser of every command."""
+    parser = _Parser(prog="axs", description="Run axs help COMMAND for command usage.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name: str, handler: Handler, *, participant: bool = True) -> _Parser:
+        sub: _Parser = commands.add_parser(name)
+        sub.set_defaults(handler=handler, command_name=name)
+        if participant:
+            sub.add_argument("--enrollment", action=_Once, metavar="FILE")
+        return sub
+
+    command("version", _version, participant=False)
+    command("whoami", _whoami)
+    _add_submit(command("submit", _submit))
+    _add_read(command("read", _read))
+    _add_init(command("init", _init, participant=False))
+    _add_enroll(command("enroll", _enroll, participant=False))
+    return parser
+
+
+def _add_commons(parser: _Parser, *, required: bool) -> None:
+    """Add ``--commons DIR``."""
+    parser.add_argument("--commons", action=_Once, metavar="DIR", required=required)
+
+
+def _add_submit(parser: _Parser) -> None:
+    """Add the options of ``submit``."""
+    parser.add_argument("--to", action=_Once, required=True, metavar="NAME[,NAME...]")
+    parser.add_argument("--kind", action=_Once, required=True, metavar="KIND")
+    body = parser.add_mutually_exclusive_group(required=True)
+    body.add_argument("--body", action=_Once, metavar="TEXT")
+    body.add_argument("--body-stdin", action="store_true")
+    parser.add_argument("--subject", action=_Once, metavar="TEXT")
+    parser.add_argument("--cause", action="append", metavar="RECORD")
+    parser.add_argument("--id", action=_Once, required=True, metavar="UUID")
+
+
+def _add_read(parser: _Parser) -> None:
+    """Add the arguments of ``read``."""
+    parser.add_argument("record", nargs="?", metavar="RECORD")
+    parser.add_argument("--exchange", action=_Once, metavar="RECORD")
+    parser.add_argument("--since", action=_Once, metavar="POSITION")
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--body", action="store_true", help="write the exact body of one record")
+    parser.add_argument("--author", action=_Once, metavar="NAME")
+    parser.add_argument("--kind", action=_Once, metavar="KIND")
+    parser.add_argument("--subject-contains", action=_Once, metavar="TEXT")
+    parser.add_argument("--text", action=_Once, metavar="TEXT")
+    parser.add_argument("--limit", action=_Once, metavar="N")
+
+
+def _add_init(parser: _Parser) -> None:
+    """Add the options of ``init``."""
+    _add_commons(parser, required=True)
+    parser.add_argument("--name", action=_Once, required=True, metavar="NAME")
+
+
+def _add_enroll(parser: _Parser) -> None:
+    """Add the arguments of ``enroll``."""
+    _add_commons(parser, required=True)
+    parser.add_argument("name", metavar="NAME")
+    parser.add_argument("--runtime", action=_Once, metavar="TEXT")
