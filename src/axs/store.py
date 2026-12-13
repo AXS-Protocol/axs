@@ -302,7 +302,7 @@ def storage_failure(error: sqlite3.Error, committed: str) -> FailureError:
         return FailureError(
             v.STORAGE_BUSY,
             committed,
-            f"The store stayed locked for more than {BUSY_TIMEOUT_SECONDS:g} seconds.",
+            "The store stayed locked longer than the wait limit.",
         )
     return FailureError(v.STORAGE_ERROR, committed, f"The store reported an error: {error}.")
 
@@ -509,6 +509,15 @@ class Store:
             if not transaction.committed:
                 _rollback(self.conn)
             raise
+
+    def limit_poll_wait(self, remaining: float) -> bool:
+        """Cap the next lock wait and report whether the poll deadline sets the limit."""
+        milliseconds = int(1000 * max(0.0, min(remaining, BUSY_TIMEOUT_SECONDS)))
+        try:
+            self.conn.execute(f"PRAGMA busy_timeout = {milliseconds}")
+        except sqlite3.Error as error:
+            raise storage_failure(error, COMMITTED_NO) from error
+        return remaining <= BUSY_TIMEOUT_SECONDS
 
     def data_version(self) -> int:
         """Return a number that changes whenever another connection commits."""

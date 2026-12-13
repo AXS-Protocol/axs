@@ -812,18 +812,26 @@ def _poll(
 
     No transaction is open while sleeping, so no lock is held.
     """
-    version = opened.data_version()
-    found, reached = observe()
-    while not reached:
+    version: int | None = None
+    found: JsonObject | None = None
+    while True:
+        limited = opened.limit_poll_wait(deadline - time.monotonic())
+        try:
+            current = opened.data_version()
+            if current != version:
+                limited = opened.limit_poll_wait(deadline - time.monotonic())
+                found, reached = observe()
+                if reached:
+                    return found, True
+                version = current
+        except FailureError as error:
+            if found is None or not limited or error.failure.code != v.STORAGE_BUSY:
+                raise
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            break
+            assert found is not None
+            return found, False
         time.sleep(min(POLL_SECONDS, remaining))
-        current = opened.data_version()
-        if current != version:
-            version = current
-            found, reached = observe()
-    return found, reached
 
 
 @dataclass(frozen=True)

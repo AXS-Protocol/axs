@@ -120,6 +120,20 @@ class ProtocolBoundary(unittest.TestCase):
                 self.assertEqual(result.document()["refusal"]["code"], "not_enrolled")
 
 
+class ReadMarker(unittest.TestCase):
+    def test_fifo_with_a_reader_is_never_touched(self):
+        c = Commons(self, "alice")
+        marker = Path(c.folder, "work", "alice", "last-read")
+        os.mkfifo(marker)
+        reader = os.open(marker, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        os.utime(marker, (1, 1))
+        with self.assertRaises(OSError):
+            enrollment.touch_last_read(c.folder, "alice")
+        self.assertEqual(marker.stat().st_mtime_ns, 1_000_000_000)
+        self.assertIsNone(enrollment.last_read_ms(c.folder, "alice"))
+
+
 class DurableWrite(unittest.TestCase):
     def test_rename_failure_removes_only_the_temporary_file(self) -> None:
         error = OSError("rename failed")

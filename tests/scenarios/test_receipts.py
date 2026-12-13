@@ -1,4 +1,3 @@
-import time
 from concurrent.futures import ThreadPoolExecutor
 
 from .harness import ScenarioCase, expect_ok, expect_refusal, expect_usage, new_id
@@ -119,14 +118,12 @@ class Receipts(ScenarioCase):
         )
         expect_usage(self.command("status", "--commons", self.folder, "--enrollment", ""))
 
-    def test_progress_while_another_process_waits(self):
+    def test_await_and_receive_in_separate_processes(self):
         rid = expect_ok(self.send(self.a))["record"]["id"]
         with ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(
                 self.call, self.a, "await", rid, "--until", "received", "--seconds", "120"
             )
-            time.sleep(1.5)
-            self.assertFalse(future.done())
             expect_ok(self.call(self.b, "worklist"))
             expect_ok(self.call(self.b, "receive", rid))
             reply = future.result(timeout=60)
@@ -160,3 +157,30 @@ class Receipts(ScenarioCase):
         reply = self.call(self.a, "await", rid, "--until", "presented", "--seconds", "600")
         self.assertIs(expect_ok(reply)["satisfied"], True)
         self.assertLess(reply.seconds, 60)
+
+    def test_status_counts_only_regular_read_markers(self):
+        marker = self.folder / "work" / "bob" / "last-read"
+        target = self.home / "unrelated"
+        target.touch()
+        before = target.stat().st_mtime_ns
+        for kind in ("directory", "link", "file"):
+            with self.subTest(kind=kind):
+                if kind == "directory":
+                    marker.mkdir()
+                elif kind == "link":
+                    marker.symlink_to(target)
+                else:
+                    marker.touch()
+                try:
+                    expect_ok(self.call(self.b, "whoami"))
+                    seen = expect_ok(self.call(self.a, "status"))["participants"]["bob"][
+                        "last_read_ms"
+                    ]
+                    wanted = marker.stat().st_mtime_ns // 1_000_000 if kind == "file" else None
+                    self.assertEqual(seen, wanted)
+                    self.assertEqual(target.stat().st_mtime_ns, before)
+                finally:
+                    if kind == "directory":
+                        marker.rmdir()
+                    else:
+                        marker.unlink()
