@@ -57,9 +57,22 @@ def facts(**changes: object) -> AdmissionFacts:
         caller="alice",
         existing=None,
         enrolled_recipients=frozenset({"alice", "bob", "carol"}),
+        unreceived={},
         causes={"bob-1": ASK, ASK_ID: ASK, OWN_ID: OWN, "alice-1": OWN, "carol-1": FAR},
     )
     return dataclasses.replace(base, **changes)  # type: ignore[arg-type]
+
+
+class Capacity(unittest.TestCase):
+    def test_expand_and_recheck(self) -> None:
+        counts = {"carol": v.UNRECEIVED_MAX - 1, "bob": v.UNRECEIVED_MAX, "ann": 0}
+        self.assertEqual(rules.expand_all(counts), (("ann", "carol"), ("bob",)))
+        full = facts(unreceived=counts)
+        self.assertEqual(code_of(rules.decide_admission(candidate(), full)), "capacity_exhausted")
+        self.assertIsInstance(rules.decide_admission(candidate(recipients=("carol",)), full), Admit)
+        self.assertEqual(
+            code_of(rules.decide_admission(candidate(kind="result"), full)), "nothing_to_answer"
+        )
 
 
 def code_of(decision: object) -> str:

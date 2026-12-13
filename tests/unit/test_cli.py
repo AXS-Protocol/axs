@@ -187,7 +187,7 @@ class Retry(unittest.TestCase):
         self.assertEqual(ended.exit_status(), 4)
         failure = ended.document()["failure"]
         self.assertEqual(failure["committed"], "unknown")
-        self.assertIn("same ID", failure["next"])
+        self.assertEqual(failure["next"], f"axs resubmit {self.uid}")
         self.check_replay(duplicate=True)
 
     def test_interrupted_before_commit(self) -> None:

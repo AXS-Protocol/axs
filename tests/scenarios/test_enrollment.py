@@ -9,6 +9,22 @@ from .harness import (
 
 class Contract(ScenarioCase):
     def test_claim_must_match_on_every_participant_command(self):
+        crash = self.call(
+            self.a,
+            "submit",
+            "--to",
+            "bob",
+            "--kind",
+            "note",
+            "--body",
+            "kept",
+            env={"AXS_FAULT": "die_before_commit"},
+            raw=True,
+        )
+        self.assertEqual(crash.status, 137)
+        (draft,) = expect_ok(self.call(self.a, "drafts"))["drafts"]
+        kept = self.folder / "work" / "alice" / "drafts" / (draft["id"] + ".json")
+        original = kept.read_bytes()
         path = self.folder / "enrollments" / "alice.json"
         doc = json.loads(path.read_bytes())
         doc["key"] = ("0" if doc["key"][0] != "0" else "1") + doc["key"][1:]
@@ -20,5 +36,9 @@ class Contract(ScenarioCase):
         expect_refusal(self.call(self.a, "receive", "bob-1"), "not_enrolled")
         expect_refusal(self.call(self.a, "pending"), "not_enrolled")
         expect_refusal(self.send(self.a), "not_enrolled")
+        expect_refusal(self.call(self.a, "drafts"), "not_enrolled")
+        for action in ("resubmit", "discard"):
+            expect_refusal(self.call(self.a, action, draft["id"]), "not_enrolled")
+        self.assertEqual(kept.read_bytes(), original)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(expect_ok(self.call(self.b, "whoami"))["participant"], "bob")

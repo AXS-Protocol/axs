@@ -1,4 +1,4 @@
-"""The files of a commons (sections 3.2 to 3.4): its folder, enrollments, and wrappers.
+"""The files of a commons (sections 3.2 to 3.4): its folder, enrollments, wrappers and drafts.
 
 Every file a participant names is one path component opened relative to a descriptor of the
 participant's own folder without following links, and must be a regular file. Private files are
@@ -43,11 +43,13 @@ DRAFTS = "drafts"
 OUTGOING = "outgoing"
 INCOMING = "incoming"
 LAST_READ = "last-read"
+DRAFT_SUFFIX = ".json"
 
 PRIVATE_FILE = 0o600
 PRIVATE_FOLDER = 0o700
 WRAPPER_MODE = 0o700
 ENROLLMENT_MAX_BYTES = 4096
+DRAFT_MAX_BYTES = 6 * v.BODY_BYTES + 16 * 1024
 CHUNK_BYTES = 1 << 16
 
 _KEY = re.compile(r"[0-9a-f]{64}")
@@ -365,6 +367,119 @@ def write_wrapper(commons: str, name: str, commons_name: str, enrollment: str) -
 def own_folder(commons: str, name: str, part: str) -> str:
     """Return the absolute path of one of a participant's folders."""
     return os.path.join(commons, WORK, name, part)
+
+
+def _draft_name(record_id: str) -> str:
+    """Return the file name of a draft."""
+    return f"{record_id}{DRAFT_SUFFIX}"
+
+
+def write_draft(commons: str, name: str, record_id: str, data: bytes, progress: Progress) -> bool:
+    """Link a complete draft exclusively. False means another publication won."""
+    target = _draft_name(record_id)
+    try:
+        with folder(commons, WORK, name, DRAFTS) as fd:
+            with staged(fd, target, data, PRIVATE_FILE) as temporary:
+                try:
+                    os.link(temporary, target, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+                except FileExistsError:
+                    os.unlink(temporary, dir_fd=fd)
+                    return False
+                progress.draft_id = record_id
+                progress.draft_bytes = data
+                os.unlink(temporary, dir_fd=fd)
+            sync(fd)
+            return True
+    except OSError as error:
+        raise file_failure(v.DRAFT_ERROR, f"The draft {record_id} cannot be kept", error) from error
+
+
+def read_draft(
+    commons: str, name: str, record_id: str, progress: Progress | None = None
+) -> bytes | None:
+    """Return a kept draft's bytes (at most one byte past the limit), or None if none is kept."""
+    try:
+        with folder(commons, WORK, name, DRAFTS) as folder_fd:
+            fd = open_regular(folder_fd, _draft_name(record_id))
+            if fd is None:
+                return None
+            try:
+                data = read_at_most(fd, DRAFT_MAX_BYTES + 1)
+                if progress is not None:
+                    progress.draft_bytes = data
+                return data
+            finally:
+                os.close(fd)
+    except OSError as error:
+        problem = file_failure(v.DRAFT_ERROR, f"The draft {record_id} cannot be read", error)
+        raise FailureError(
+            v.DRAFT_ERROR, COMMITTED_NO, problem.failure.detail, next=f"axs discard {record_id}"
+        ) from error
+
+
+def remove_draft(
+    commons: str,
+    name: str,
+    record_id: str,
+    *,
+    durable: bool = False,
+    expected: bytes | None = None,
+) -> bool:
+    """Remove just the named draft and report whether it existed."""
+    try:
+        with folder(commons, WORK, name, DRAFTS) as fd:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                if expected is not None and read_draft(commons, name, record_id) != expected:
+                    return False
+                os.unlink(_draft_name(record_id), dir_fd=fd)
+            except FileNotFoundError:
+                return False
+            if durable:
+                sync(fd)
+            return True
+    except OSError as error:
+        raise file_failure(
+            v.DRAFT_ERROR, f"The draft {record_id} cannot be removed", error
+        ) from error
+
+
+def draft_ids(commons: str, name: str) -> list[str]:
+    """Return the ids of the kept drafts, in ascending order."""
+    try:
+        with folder(commons, WORK, name, DRAFTS) as fd:
+            names = os.listdir(fd)
+    except OSError as error:
+        raise file_failure(v.DRAFT_ERROR, "The drafts folder cannot be read", error) from error
+    found = (entry.removesuffix(DRAFT_SUFFIX) for entry in names if entry.endswith(DRAFT_SUFFIX))
+    return sorted(record_id for record_id in found if is_uuid(record_id))
+
+
+def read_outgoing(commons: str, name: str, file_name: str, limit: int) -> bytes:
+    """Return up to ``limit`` bytes of a regular file in the caller's outgoing folder."""
+    with open_outgoing(commons, name, file_name) as (fd, _):
+        return read_at_most(fd, limit)
+
+
+@contextlib.contextmanager
+def open_outgoing(commons: str, name: str, file_name: str) -> Iterator[tuple[int, int]]:
+    """Yield a descriptor and the size of a regular file in the caller's outgoing folder.
+
+    Refuses ``unknown_file`` when no regular file of that name is there.
+    """
+    try:
+        with folder(commons, WORK, name, OUTGOING) as folder_fd:
+            fd = open_regular(folder_fd, file_name)
+    except OSError as error:
+        raise file_failure(v.FILE_ERROR, f"The file {file_name} cannot be opened", error) from error
+    if fd is None:
+        raise RefusalError(
+            v.UNKNOWN_FILE, f"No regular file named {file_name} is in {name}'s outgoing folder."
+        )
+    try:
+        yield fd, os.fstat(fd).st_size
+    finally:
+        os.close(fd)
 
 
 # The last-read marker.

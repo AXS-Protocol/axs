@@ -16,12 +16,13 @@ import sys
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Concatenate, NoReturn, ParamSpec
 
 from axs import __version__, enrollment, rules, store
 from axs import vocabulary as v
 from axs.canonical import CanonicalError, JsonObject, JsonValue, parse
+from axs.fault import fault_point as _fault_point
 from axs.outcome import (
     COMMITTED_NO,
     FailureError,
@@ -31,10 +32,15 @@ from axs.outcome import (
     RefusalError,
     Success,
 )
+from axs.record import FormError, Record, is_uuid, record_from_bytes
 from axs.rules import Admission, Candidate, Claim, Duplicate
-from axs.store import RecordRow, Store
+from axs.store import RecordRow, Store, Transaction
 
 P = ParamSpec("P")
+
+
+FAULT_BEFORE_COMMIT = "die_before_commit"
+FAULT_AFTER_COMMIT = "die_after_commit"
 
 
 def now_ms() -> int:
@@ -196,6 +202,12 @@ def _touch_last_read(ctx: Context, name: str) -> None:
         _diagnose(ctx, f"the last-read marker could not be set: {error}")
 
 
+def verify_enrollment(ctx: Context) -> str:
+    """Check the caller's enrollment in a read transaction and return its name."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        return _verify(opened, ctx)
+
+
 @_operation("whoami")
 def whoami(ctx: Context) -> Success:
     """Who the caller is, who else is enrolled, and what waits for it."""
@@ -210,6 +222,7 @@ def whoami(ctx: Context) -> Success:
             "owed_by_me": opened.owed_by_count(name),
             "owed_to_me": opened.owed_to_count(name),
         }
+    reply["drafts"] = len(enrollment.draft_ids(ctx.folder, name))
     reply["folders"] = {
         "outgoing": enrollment.own_folder(ctx.folder, name, enrollment.OUTGOING),
         "incoming": enrollment.own_folder(ctx.folder, name, enrollment.INCOMING),
@@ -222,45 +235,257 @@ def whoami(ctx: Context) -> Success:
 
 @dataclass(frozen=True)
 class SubmitRequest:
-    record_id: str
+    """The arguments of ``submit``; exactly one of the three body sources is set."""
+
     to: str
     kind: str
-    body: str
-    causes: tuple[str, ...]
+    body: str | None = None
+    body_file: str | None = None
+    body_bytes: bytes | None = None
+    causes: tuple[str, ...] = ()
+    record_id: str | None = None
     subject: str | None = None
 
 
 @_operation("submit")
 def submit(ctx: Context, request: SubmitRequest) -> Success:
-    """Resolve labels and compare the ID under the same lock as the admission."""
-    with _store(ctx, writable=True) as opened, opened.writing():
-        name = _verify(opened, ctx)
-        record_id = request.record_id.lower()
-        candidate = Candidate(
-            id=record_id,
-            author=name,
-            recipients=tuple(sorted(request.to.split(","))),
-            kind=request.kind,
-            body=request.body,
-            subject=request.subject,
-            causes=request.causes,
-            refs=(),
-            exchange=None if request.causes else record_id,
+    """Make a draft, keep it durably, and ask the commons to admit it.
+
+    Causes and @all need one snapshot before drafting. Explicit recipients without
+    causes can be drafted before the store is opened.
+    """
+    name = _claimed_name(ctx)
+    try:
+        candidate = _candidate(ctx, name, request)
+        needs_store = candidate.causes or request.to == "@all"
+        formed = None if needs_store else rules.form_record(candidate, name)
+    except (RefusalError, FailureError):
+        verify_enrollment(ctx)
+        raise
+    if isinstance(formed, Refusal):
+        verify_enrollment(ctx)
+        _refuse(formed)
+    skipped: tuple[str, ...] = ()
+    if formed is None:
+        decided = _decide_before_drafting(ctx, name, candidate)
+        if isinstance(decided, Success):
+            return decided
+        formed, skipped = decided
+    published = False
+    try:
+        if not needs_store:
+            _compare_kept(ctx, name, formed.id, formed)
+        if ctx.progress.draft_bytes is None:
+            try:
+                published = enrollment.write_draft(
+                    ctx.folder, name, formed.id, formed.canonical_bytes(), ctx.progress
+                )
+            except FailureError as error:
+                if request.record_id is not None and ctx.progress.draft_id is None:
+                    error.failure = replace(error.failure, next=f"axs read {formed.id}")
+                raise
+            if not published and not _compare_kept(ctx, name, formed.id, formed):
+                raise FailureError(
+                    v.DRAFT_ERROR,
+                    COMMITTED_NO,
+                    f"Draft {formed.id} changed during publication.",
+                    next="axs drafts",
+                )
+    except (FailureError, RefusalError):
+        verify_enrollment(ctx)
+        raise
+    verify_kept = not needs_store and ctx.progress.draft_id is None
+    ctx.progress.draft_id = formed.id
+    if verify_kept:
+        verify_enrollment(ctx)
+    return _admit_draft(
+        ctx, name, formed.id, Candidate.from_record(formed), skipped if published else ()
+    )
+
+
+def _compare_kept(ctx: Context, name: str, record_id: str, record: Record | None) -> bool:
+    """Compare resolved bytes before admission and remember the exact file for cleanup."""
+    kept = enrollment.read_draft(ctx.folder, name, record_id, ctx.progress)
+    if kept is None:
+        return False
+    if record is None or kept != record.canonical_bytes():
+        raise RefusalError(
+            v.ID_CONFLICT,
+            f"Draft {record_id} is already kept with other bytes.",
+            next=f"axs resubmit {record_id} or axs discard {record_id}",
         )
-        decision = rules.decide_admission(candidate, opened.admission_facts(candidate, name))
+    return True
+
+
+def _claimed_name(ctx: Context) -> str:
+    """Return the name the enrollment file states, or refuse ``not_enrolled`` without one."""
+    caller = ctx.caller
+    assert caller is not None, "a participant command has a caller"
+    if caller.claim is None:
+        verify_enrollment(ctx)
+    assert caller.claim is not None, "an enrollment without a claim is refused"
+    return caller.claim.name
+
+
+def _decide_before_drafting(
+    ctx: Context, name: str, candidate: Candidate
+) -> tuple[Record, tuple[str, ...]] | Success:
+    """Resolve causes and recipients in the same read transaction."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        _verify(opened, ctx)
+        skipped: tuple[str, ...] = ()
+        if candidate.recipients == ("@all",):
+            others, skipped = rules.expand_all(
+                {
+                    row.name: opened.unreceived_count(row.name)
+                    for row in opened.participants()
+                    if row.name != name
+                }
+            )
+            candidate = replace(candidate, recipients=others)
+        facts = opened.admission_facts(candidate, name)
+        problem = rules.candidate_form_problem(candidate, facts)
+        if problem is not None:
+            raise RefusalError(v.INVALID_RECORD, problem)
+        resolved = rules.resolve(candidate, facts)
+        if _compare_kept(ctx, name, candidate.id, resolved):
+            assert resolved is not None
+            return resolved, skipped
+        decision = rules.decide_admission(candidate, facts)
         if isinstance(decision, Refusal):
             _refuse(decision)
         if isinstance(decision, Duplicate):
-            admission = decision.admission
-        else:
-            admission = opened.admit(decision, ctx.clock())
-        owed = (
-            opened.still_owed(admission.id, name)
-            if candidate.kind == v.KIND_NOTE and candidate.causes
-            else []
+            ctx.progress.admitted_id = decision.admission.id
+            return _admitted(
+                decision.admission, candidate, _still_owed(opened, candidate), duplicate=True
+            )
+        return decision.record, skipped
+
+
+def _candidate(ctx: Context, name: str, request: SubmitRequest) -> Candidate:
+    """Build the candidate record from the arguments of ``submit``.
+
+    Recipients are sorted before drafting.
+    """
+    record_id = request.record_id.lower() if request.record_id is not None else str(uuid.uuid4())
+    causes = tuple(request.causes)
+    return Candidate(
+        id=record_id,
+        author=name,
+        recipients=tuple(sorted(request.to.split(","))),
+        kind=request.kind,
+        body=_body(ctx, name, request),
+        subject=request.subject,
+        causes=causes,
+        refs=(),
+        exchange=None if causes else record_id,
+    )
+
+
+def _body(ctx: Context, name: str, request: SubmitRequest) -> str:
+    """Return the body from its source; undecodable bytes are kept for the form check."""
+    if request.body is not None:
+        return request.body
+    if request.body_file is not None:
+        _check(rules.check_file_name(request.body_file))
+        data = enrollment.read_outgoing(ctx.folder, name, request.body_file, v.BODY_BYTES + 1)
+    else:
+        data = request.body_bytes or b""
+    return data.decode("utf-8", "surrogateescape")
+
+
+@_operation("resubmit")
+def resubmit(ctx: Context, draft_id: str) -> Success:
+    """Submit a kept draft again, byte for byte."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        name = _verify(opened, ctx)
+    data = (
+        enrollment.read_draft(ctx.folder, name, draft_id, ctx.progress)
+        if is_uuid(draft_id)
+        else None
+    )
+    if data is None:
+        raise RefusalError(v.UNKNOWN_DRAFT, f"No draft with id {draft_id!r} is kept for {name}.")
+    ctx.progress.draft_id = draft_id
+    try:
+        record = _draft_record(draft_id, data)
+    except RefusalError:
+        _remove_draft(ctx, name, draft_id)
+        raise
+    return _admit_draft(ctx, name, draft_id, Candidate.from_record(record))
+
+
+def _draft_record(draft_id: str, data: bytes) -> Record:
+    """Return the record a kept draft holds, or refuse ``invalid_record``."""
+    if len(data) > enrollment.DRAFT_MAX_BYTES:
+        raise RefusalError(v.INVALID_RECORD, f"Draft {draft_id} is larger than any record can be.")
+    try:
+        record = record_from_bytes(data)
+    except FormError as error:
+        raise RefusalError(v.INVALID_RECORD, f"Draft {draft_id}: {error}") from error
+    if record.id != draft_id:
+        raise RefusalError(
+            v.INVALID_RECORD, f"Member id {record.id} differs from the draft's name {draft_id}."
         )
-    ctx.progress.admitted_id = admission.id
-    return _admitted(admission, candidate, owed, duplicate=isinstance(decision, Duplicate))
+    return record
+
+
+def _admit_draft(
+    ctx: Context, name: str, draft_id: str, candidate: Candidate, skipped: tuple[str, ...] = ()
+) -> Success:
+    """Admit a kept draft in one transaction; the draft goes once its outcome is known."""
+    with _store(ctx, writable=True) as opened:
+        try:
+            with opened.writing() as transaction:
+                _verify(opened, ctx)
+                admission, duplicate, owed = _decide_admission(
+                    ctx, opened, transaction, candidate, name
+                )
+        except RefusalError:
+            _remove_draft(ctx, name, draft_id)
+            raise
+        ctx.progress.admitted_id = admission.id
+        _remove_draft(ctx, name, draft_id)
+        reply = _admitted(admission, candidate, owed, duplicate=duplicate)
+        if skipped and not duplicate:
+            reply.reply["skipped"] = list(skipped)
+        return reply
+
+
+def _decide_admission(
+    ctx: Context,
+    opened: Store,
+    transaction: Transaction,
+    candidate: Candidate,
+    name: str,
+) -> tuple[Admission, bool, list[str]]:
+    """Decide and apply an admission inside an open write transaction."""
+    decision = rules.decide_admission(candidate, opened.admission_facts(candidate, name))
+    if isinstance(decision, Refusal):
+        _refuse(decision)
+    if isinstance(decision, Duplicate):
+        return decision.admission, True, _still_owed(opened, candidate)
+    admission = opened.admit(decision, ctx.clock())
+    owed = _still_owed(opened, candidate)
+    _fault_point(FAULT_BEFORE_COMMIT)
+    transaction.commit()
+    _fault_point(FAULT_AFTER_COMMIT)
+    return admission, False, owed
+
+
+def _still_owed(opened: Store, candidate: Candidate) -> list[str]:
+    if candidate.kind == v.KIND_NOTE and candidate.causes:
+        return opened.still_owed(candidate.id, candidate.author)
+    return []
+
+
+def _remove_draft(ctx: Context, name: str, draft_id: str) -> None:
+    """Remove a draft whose outcome is known; a failure is only reported on stderr."""
+    ctx.progress.draft_id = None
+    try:
+        enrollment.remove_draft(ctx.folder, name, draft_id, expected=ctx.progress.draft_bytes)
+    except FailureError as error:
+        _diagnose(ctx, str(error))
 
 
 def _admitted(
@@ -281,6 +506,67 @@ def _admitted(
     if owed:
         reply["still_owed"] = list(owed)
     return Success(reply)
+
+
+@_operation("discard")
+def discard(ctx: Context, draft_id: str) -> Success:
+    """Report admission at one snapshot and remove only this caller's draft by name."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        name = _verify(opened, ctx)
+        if not is_uuid(draft_id):
+            raise RefusalError(
+                v.UNKNOWN_DRAFT, f"No draft with id {draft_id!r} is kept for {name}."
+            )
+        row = opened.record(draft_id)
+        admitted = row is not None and row.author == name
+    try:
+        removed = enrollment.remove_draft(ctx.folder, name, draft_id, durable=True)
+    except FailureError as error:
+        raise FailureError(
+            v.DRAFT_ERROR, COMMITTED_NO, error.failure.detail, next="axs drafts"
+        ) from error
+    if not removed:
+        raise RefusalError(v.UNKNOWN_DRAFT, f"No draft with id {draft_id!r} is kept for {name}.")
+    return Success({"discarded": draft_id, "admitted": admitted})
+
+
+@_operation("drafts")
+def drafts(ctx: Context) -> Success:
+    """List the caller's kept drafts."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        name = _verify(opened, ctx)
+    listed: list[JsonValue] = []
+    unreadable: list[str] = []
+    for draft_id in enrollment.draft_ids(ctx.folder, name):
+        try:
+            data = enrollment.read_draft(ctx.folder, name, draft_id)
+        except FailureError:
+            unreadable.append(draft_id)
+            continue
+        if data is not None:
+            listed.append(_draft_entry(draft_id, data))
+    if unreadable:
+        raise FailureError(
+            v.DRAFT_ERROR,
+            COMMITTED_NO,
+            f"Cannot read drafts {', '.join(unreadable)}.",
+            next=f"axs discard {unreadable[0]}",
+        )
+    return Success({"drafts": listed})
+
+
+def _draft_entry(draft_id: str, data: bytes) -> JsonObject:
+    """Describe one draft; a draft that does not parse shows null kind and recipients."""
+    try:
+        record = record_from_bytes(data)
+    except FormError:
+        return {"id": draft_id, "kind": None, "recipients": None, "bytes": len(data)}
+    return {
+        "id": draft_id,
+        "kind": record.kind,
+        "recipients": list(record.recipients),
+        "bytes": len(data),
+    }
 
 
 @_operation("worklist")

@@ -126,12 +126,12 @@ def _dispatch(args: argparse.Namespace, progress: Progress) -> Ending:
         if progress.publication is not None:
             return _publication_failure(error, progress.publication)
         failure = error.failure if isinstance(error, FailureError) else _unexpected(error, progress)
-        if progress.admitted_id is not None:
+        if failure.next is not None:
+            return failure
+        if progress.draft_id is not None:
+            failure = dataclasses.replace(failure, next=f"axs resubmit {progress.draft_id}")
+        elif progress.admitted_id is not None:
             failure = dataclasses.replace(failure, next=f"axs read {progress.admitted_id}")
-        elif args.command_name == "submit" and failure.committed == COMMITTED_UNKNOWN:
-            failure = dataclasses.replace(
-                failure, next="Repeat the identical submit with the same ID."
-            )
         elif args.command_name == "enroll" and failure.committed == COMMITTED_UNKNOWN:
             failure = dataclasses.replace(
                 failure,
@@ -224,14 +224,16 @@ def _submit(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs submit``."""
     if not args.to:
         raise UsageError("axs submit: --to names no recipient")
+    if args.to != "@all" and "@all" in args.to.split(","):
+        raise UsageError("axs submit: @all must stand alone")
     ctx = _participant(args, progress)
     request = commons.SubmitRequest(
         to=str(args.to),
         kind=str(args.kind),
-        body=args.body
-        if args.body is not None
-        else _read_stdin().decode("utf-8", "surrogateescape"),
+        body=args.body,
         subject=args.subject,
+        body_file=args.body_file,
+        body_bytes=_read_stdin() if args.body_stdin else None,
         causes=tuple(args.cause or ()),
         record_id=args.id,
     )
@@ -247,6 +249,20 @@ def _read_stdin() -> bytes:
     while chunk := stream.read(STDIN_CHUNK):
         kept.extend(chunk[: v.BODY_BYTES + 1 - len(kept)])
     return bytes(kept)
+
+
+def _resubmit(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs resubmit ID``."""
+    return commons.resubmit(_participant(args, progress), str(args.draft))
+
+
+def _discard(args: argparse.Namespace, progress: Progress) -> Ending:
+    return commons.discard(_participant(args, progress), str(args.draft))
+
+
+def _drafts(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs drafts``."""
+    return commons.drafts(_participant(args, progress))
 
 
 def _worklist(args: argparse.Namespace, progress: Progress) -> Ending:
@@ -341,6 +357,9 @@ def _parser() -> _Parser:
     command("version", _version, participant=False)
     command("whoami", _whoami)
     _add_submit(command("submit", _submit))
+    command("resubmit", _resubmit).add_argument("draft", metavar="ID")
+    command("discard", _discard).add_argument("draft", metavar="ID")
+    command("drafts", _drafts)
     command("worklist", _worklist).add_argument("--limit", action=_Once, metavar="N")
     command("receive", _receive).add_argument("records", nargs="+", metavar="RECORD")
     _add_read(command("read", _read))
@@ -357,14 +376,15 @@ def _add_commons(parser: _Parser, *, required: bool) -> None:
 
 def _add_submit(parser: _Parser) -> None:
     """Add the options of ``submit``."""
-    parser.add_argument("--to", action=_Once, required=True, metavar="NAME[,NAME...]")
+    parser.add_argument("--to", action=_Once, required=True, metavar="NAME[,NAME...]|@all")
     parser.add_argument("--kind", action=_Once, required=True, metavar="KIND")
     body = parser.add_mutually_exclusive_group(required=True)
     body.add_argument("--body", action=_Once, metavar="TEXT")
+    body.add_argument("--body-file", action=_Once, metavar="NAME")
     body.add_argument("--body-stdin", action="store_true")
     parser.add_argument("--subject", action=_Once, metavar="TEXT")
     parser.add_argument("--cause", action="append", metavar="RECORD")
-    parser.add_argument("--id", action=_Once, required=True, metavar="UUID")
+    parser.add_argument("--id", action=_Once, metavar="UUID")
 
 
 def _add_read(parser: _Parser) -> None:
