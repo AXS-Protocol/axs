@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,10 +21,14 @@ class RequiredSet(unittest.TestCase):
     def setUp(self) -> None:
         self.scratch = tempfile.TemporaryDirectory()
         root = Path(self.scratch.name)
-        self.workflow = root / "ci.yml"
-        self.macos = root / "macos.yml"
+        self.checker = root / "tools" / "ci" / "required_set.py"
+        self.checker.parent.mkdir(parents=True)
+        shutil.copy(REPO / "tools" / "ci" / "required_set.py", self.checker)
+        self.workflow = root / ".github" / "workflows" / "ci.yml"
+        self.workflow.parent.mkdir(parents=True)
+        self.macos = self.workflow.with_name("macos.yml")
         shutil.copy(WORKFLOW.with_name("macos.yml"), self.macos)
-        self.required = root / "required-checks.json"
+        self.required = root / ".github" / "required-checks.json"
         shutil.copy(WORKFLOW, self.workflow)
         shutil.copy(REQUIRED, self.required)
 
@@ -34,9 +40,22 @@ class RequiredSet(unittest.TestCase):
         self.assertEqual(text.count(old), 1, f"the plant's anchor {old!r} is not unique")
         self.workflow.write_text(text.replace(old, new), encoding="utf-8")
 
-    def check(self) -> tuple[int, str]:
-        done = tool("required_set", str(self.workflow), str(self.required))
+    def check(self, *args: str) -> tuple[int, str]:
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(self.checker), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
         return done.returncode, done.stdout + done.stderr
+
+    def test_refuses_every_argument_even_when_the_files_are_valid(self) -> None:
+        for args in [(str(WORKFLOW),), (str(WORKFLOW), str(REQUIRED)), ("--help",)]:
+            with self.subTest(args=args):
+                status, out = self.check(*args)
+                self.assertEqual(status, 2, out)
+                self.assertIn("takes no arguments", out)
 
     def test_baseline_the_repository_files_agree(self) -> None:
         done = tool("required_set")

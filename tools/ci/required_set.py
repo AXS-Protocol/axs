@@ -275,11 +275,13 @@ def needs_findings(jobs: dict[str, Any], required: set[str]) -> list[str]:
     return found
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Compare the two files and return the exit status."""
-    args = sys.argv[1:] if argv is None else argv
-    workflow_path = Path(args[0]) if args else ROOT / ".github" / "workflows" / "ci.yml"
-    required_path = Path(args[1]) if len(args) > 1 else ROOT / ".github" / "required-checks.json"
+def main() -> int:
+    """Compare the checkout's workflow and required checks."""
+    if len(sys.argv) != 1:
+        print("required set: this command takes no arguments", file=sys.stderr)
+        return 2
+    workflow_path = ROOT / ".github" / "workflows" / "ci.yml"
+    required_path = ROOT / ".github" / "required-checks.json"
     try:
         workflow = yaml.safe_load(workflow_path.read_text("utf-8"))
         listed = json.loads(required_path.read_text("utf-8"))
