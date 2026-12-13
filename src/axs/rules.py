@@ -1,0 +1,426 @@
+"""The pure decisions of AXS 1.
+
+Each function takes a request and the facts the store gathered and returns a decision or a
+typed refusal, checking in exactly the order the specification gives. No I/O happens here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from axs import vocabulary as v
+from axs.outcome import Refusal
+from axs.record import (
+    Record,
+    Ref,
+    author_problem,
+    body_problem,
+    duplicate_problem,
+    exchange_problem,
+    id_problem,
+    is_uuid,
+    kind_problem,
+    own_exchange_problem,
+    recipients_problem,
+    subject_problem,
+)
+
+_DECIMAL = re.compile(r"[0-9]{1,18}")
+
+
+def record_id_of(reference: str) -> str | None:
+    """Return a RECORD argument in lower-case UUID form as an id, else None (a label)."""
+    return reference if is_uuid(reference) else None
+
+
+# Enrollment (section 3.4).
+
+
+@dataclass(frozen=True)
+class Claim:
+    """What an enrollment file states: the commons, the name and the key."""
+
+    commons_id: str
+    name: str
+    key: str
+
+
+@dataclass(frozen=True)
+class EnrollmentFacts:
+    """The commons id, and the stored key digest of the claimed name (None: not enrolled)."""
+
+    commons_id: str
+    key_sha256: str | None
+
+
+def key_digest(key: str) -> str:
+    """Return the digest the store keeps for an enrollment key."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def check_enrollment(claim: Claim | None, facts: EnrollmentFacts) -> Refusal | None:
+    """Refuse ``not_enrolled`` unless the claim matches the commons, a name and its key."""
+    if (
+        claim is not None
+        and facts.key_sha256 is not None
+        and hmac.compare_digest(claim.commons_id, facts.commons_id)
+        and hmac.compare_digest(key_digest(claim.key), facts.key_sha256)
+    ):
+        return None
+    return Refusal(
+        v.NOT_ENROLLED,
+        "The enrollment does not match a participant of this commons.",
+    )
+
+
+# Admission (section 6.1, submit).
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A record as submitted: its causes may be labels.
+
+    ``exchange`` None means "take the exchange of the first cause".
+    """
+
+    id: str
+    author: str
+    recipients: tuple[str, ...]
+    kind: str
+    body: str
+    causes: tuple[str, ...]
+    refs: tuple[Ref, ...]
+    exchange: str | None
+    subject: str | None = None
+
+    @classmethod
+    def from_record(cls, record: Record) -> Candidate:
+        """Return the candidate that submits ``record`` exactly."""
+        return cls(
+            id=record.id,
+            author=record.author,
+            recipients=record.recipients,
+            kind=record.kind,
+            body=record.body,
+            subject=record.subject,
+            causes=record.causes,
+            refs=record.refs,
+            exchange=record.exchange,
+        )
+
+
+@dataclass(frozen=True)
+class CauseFacts:
+    """What the rules need to know about one admitted record named as a cause."""
+
+    id: str
+    label: str
+    exchange: str
+    kind: str
+    author: str
+    recipients: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Admission:
+    """An existing admission: the record's id, label, fingerprint, position and time."""
+
+    id: str
+    label: str
+    fingerprint: str
+    position: int
+    at_ms: int
+
+
+@dataclass(frozen=True)
+class AdmissionFacts:
+    """The facts an admission depends on, gathered in the admission transaction.
+
+    ``causes`` is keyed by each cause reference as given; absent references are unknown.
+    """
+
+    caller: str
+    existing: Admission | None
+    enrolled_recipients: frozenset[str]
+    causes: Mapping[str, CauseFacts]
+
+
+@dataclass(frozen=True)
+class Admit:
+    """The decision to admit ``record``, with its canonical bytes and fingerprint."""
+
+    record: Record
+    data: bytes
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class Duplicate:
+    """The same id with the same bytes: the original admission is the answer."""
+
+    admission: Admission
+
+
+def decide_admission(candidate: Candidate, facts: AdmissionFacts) -> Admit | Duplicate | Refusal:
+    """Decide a submission in the order of section 6.1.
+
+    Form, existing id, recipients, causes, the kind's rule.
+    """
+    problem = candidate_form_problem(candidate, facts)
+    if problem is not None:
+        return Refusal(v.INVALID_RECORD, problem)
+    record = resolve(candidate, facts)
+    if facts.existing is not None:
+        return _existing(candidate, record, facts.existing)
+    for check in (_recipients, _causes, _kind_rule):
+        refusal = check(candidate, facts)
+        if refusal is not None:
+            return refusal
+    assert record is not None, "every reference resolves once every check has passed"
+    data = record.canonical_bytes()
+    return Admit(record, data, hashlib.sha256(data).hexdigest())
+
+
+def candidate_form_problem(candidate: Candidate, facts: AdmissionFacts) -> str | None:
+    """Return the first problem with the candidate's form, in member order, or None."""
+    problems = (
+        id_problem(candidate.id),
+        author_problem(candidate.author),
+        _caller_problem(candidate, facts),
+        recipients_problem(candidate.recipients),
+        _exchange_problem(candidate),
+        "This record kind is unavailable."
+        if candidate.kind == v.KIND_RELEASE
+        else kind_problem(candidate.kind),
+        subject_problem(candidate.subject),
+        body_problem(candidate.body),
+        _causes_problem(candidate, facts),
+        "References are unavailable." if candidate.refs else None,
+    )
+    return next((problem for problem in problems if problem is not None), None)
+
+
+def resolve(candidate: Candidate, facts: AdmissionFacts) -> Record | None:
+    """Return the record the candidate stands for, or None if a cause is unknown."""
+    causes = [facts.causes.get(reference) for reference in candidate.causes]
+    exchange = effective_exchange(candidate, facts)
+    if exchange is None or None in causes:
+        return None
+    return Record(
+        id=candidate.id,
+        author=candidate.author,
+        recipients=candidate.recipients,
+        exchange=exchange,
+        kind=candidate.kind,
+        body=candidate.body,
+        subject=candidate.subject,
+        causes=tuple(cause.id for cause in causes if cause is not None),
+        refs=candidate.refs,
+    )
+
+
+def effective_exchange(candidate: Candidate, facts: AdmissionFacts) -> str | None:
+    """Return the record's exchange: as given, else the first cause's (None if unknown)."""
+    if candidate.exchange is not None:
+        return candidate.exchange
+    first = facts.causes.get(candidate.causes[0]) if candidate.causes else None
+    return first.exchange if first is not None else None
+
+
+def _caller_problem(candidate: Candidate, facts: AdmissionFacts) -> str | None:
+    """A record's author is always the participant that submits it."""
+    if candidate.author != facts.caller:
+        return f"Member author {candidate.author} is not the submitting participant {facts.caller}."
+    return None
+
+
+def _exchange_problem(candidate: Candidate) -> str | None:
+    """A record without causes opens its own exchange; one with causes may leave it to them."""
+    if not candidate.causes:
+        return own_exchange_problem(candidate.id, candidate.exchange)
+    if candidate.exchange is None:
+        return None
+    return exchange_problem(candidate.exchange)
+
+
+def _causes_problem(candidate: Candidate, facts: AdmissionFacts) -> str | None:
+    """At most 16 causes, naming 16 distinct records once labels are resolved."""
+    if len(candidate.causes) > v.CAUSES_MAX:
+        return f"Member causes holds {len(candidate.causes)} records, more than {v.CAUSES_MAX}."
+    named = tuple(_cause_id(reference, facts) for reference in candidate.causes)
+    return duplicate_problem("causes", named)
+
+
+def _cause_id(reference: str, facts: AdmissionFacts) -> str:
+    """Return the id a cause reference resolves to, or the reference itself."""
+    cause = facts.causes.get(reference)
+    return cause.id if cause is not None else reference
+
+
+def _existing(
+    candidate: Candidate, record: Record | None, existing: Admission
+) -> Duplicate | Refusal:
+    """The same id: identical bytes return the original admission, others conflict."""
+    if record is not None and record.fingerprint() == existing.fingerprint:
+        return Duplicate(existing)
+    return Refusal(
+        v.ID_CONFLICT,
+        f"Record {candidate.id} was already admitted as {existing.label} with other bytes.",
+    )
+
+
+def _recipients(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
+    """Every recipient is enrolled, then none is the author."""
+    for name in candidate.recipients:
+        if name not in facts.enrolled_recipients:
+            return Refusal(
+                v.UNKNOWN_RECIPIENT, f"Recipient {name} is not enrolled in this commons."
+            )
+    if candidate.author in candidate.recipients:
+        return Refusal(
+            v.SELF_ADDRESSED,
+            f"Recipient {candidate.author} is the author of the record.",
+        )
+    return None
+
+
+def _causes(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
+    """Every cause is admitted, then every cause lies in the record's exchange."""
+    for reference in candidate.causes:
+        if reference not in facts.causes:
+            return Refusal(
+                v.UNKNOWN_CAUSE,
+                f"Cause {reference} is not an admitted record of this commons.",
+            )
+    exchange = effective_exchange(candidate, facts)
+    for reference in candidate.causes:
+        cause = facts.causes[reference]
+        if cause.exchange != exchange:
+            return Refusal(
+                v.EXCHANGE_MISMATCH,
+                f"Cause {cause.label} belongs to exchange {cause.exchange}, "
+                f"not to the record's exchange {exchange}.",
+            )
+    return None
+
+
+def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
+    """A result answers an asking record addressed to its author; a correction cites its own."""
+    causes = [facts.causes[reference] for reference in candidate.causes]
+    author = candidate.author
+    if candidate.kind == v.KIND_RESULT and not any(
+        cause.kind in v.ASKING_KINDS and author in cause.recipients for cause in causes
+    ):
+        if any(cause.kind == v.KIND_NOTE for cause in causes):
+            return Refusal(
+                v.NOTHING_TO_ANSWER,
+                "A note is not answered. To reply to a note, send a note.",
+            )
+        return Refusal(
+            v.NOTHING_TO_ANSWER,
+            f"A result must cite a request or a question addressed to {author}; "
+            f"no cause of record {candidate.id} is one.",
+        )
+    if candidate.kind == v.KIND_CORRECTION and not any(cause.author == author for cause in causes):
+        return Refusal(
+            v.NOTHING_TO_CORRECT,
+            f"A correction must cite an earlier record by {author}; "
+            f"no cause of record {candidate.id} is one.",
+        )
+    return None
+
+
+# Arguments.
+
+
+def parse_count(text: str, option: str, low: int, high: int) -> int | Refusal:
+    """Return a decimal integer from ``low`` to ``high``, or refuse ``invalid_argument``."""
+    if _DECIMAL.fullmatch(text) is None or not low <= int(text) <= high:
+        return Refusal(
+            v.INVALID_ARGUMENT,
+            f"Argument {option} must be an integer from {low} to {high}, not {text!r}.",
+        )
+    return int(text)
+
+
+def check_name_argument(name: str) -> Refusal | None:
+    """A name for a new participant follows section 3.3."""
+    if not v.is_name(name):
+        return Refusal(
+            v.INVALID_ARGUMENT,
+            f"Argument NAME {name!r} is not a valid participant name.",
+        )
+    return None
+
+
+def check_text_argument(text: str, option: str) -> Refusal | None:
+    """A free text argument must be valid UTF-8 text without NUL."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return Refusal(v.INVALID_ARGUMENT, f"Argument {option} is not valid UTF-8 text.")
+    if "\x00" in text:
+        return Refusal(v.INVALID_ARGUMENT, f"Argument {option} contains a NUL character.")
+    return None
+
+
+@dataclass(frozen=True)
+class ReadFilters:
+    """The four optional constraints on a listing after a position."""
+
+    author: str | None = None
+    kind: str | None = None
+    subject_contains: str | None = None
+    text: str | None = None
+
+    def check(self) -> Refusal | None:
+        if self.author is not None and not v.is_name(self.author):
+            return Refusal(v.INVALID_ARGUMENT, "--author requires a participant name.")
+        if self.kind is not None and (self.kind not in v.KINDS or self.kind == v.KIND_RELEASE):
+            return Refusal(v.INVALID_ARGUMENT, "--kind requires a record kind.")
+        for option, value in (("--subject-contains", self.subject_contains), ("--text", self.text)):
+            if value is not None:
+                if not value:
+                    return Refusal(v.INVALID_ARGUMENT, f"{option} requires nonempty text.")
+                if problem := check_text_argument(value, option):
+                    return problem
+        return None
+
+    def matches(self, record: Mapping[str, object]) -> bool:
+        return (
+            (self.author is None or self.author == record.get("author"))
+            and (self.kind is None or self.kind == record.get("kind"))
+            and _contains(record.get("subject"), self.subject_contains)
+            and _contains(record.get("body"), self.text)
+        )
+
+
+def _contains(value: object, text: str | None) -> bool:
+    """Lowercase only ASCII letters in the UTF-8 bytes."""
+    return text is None or (
+        isinstance(value, str) and text.encode().lower() in value.encode().lower()
+    )
+
+
+def decide_enroll(name: str, taken: bool) -> Refusal | None:
+    """A new name is valid and was never enrolled."""
+    refusal = check_name_argument(name)
+    if refusal is not None:
+        return refusal
+    if taken:
+        return Refusal(
+            v.NAME_TAKEN,
+            f"A participant named {name} is already enrolled; names are never reused.",
+        )
+    return None
+
+
+def check_participant(name: str, enrolled: bool) -> Refusal | None:
+    """The named participant must be enrolled."""
+    if not enrolled:
+        return Refusal(v.UNKNOWN_PARTICIPANT, f"No participant named {name!r} is enrolled.")
+    return None
