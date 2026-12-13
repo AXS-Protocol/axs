@@ -7,6 +7,7 @@ import os
 import stat
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from axs import vocabulary
 
@@ -20,6 +21,15 @@ class SubmitAndRead(unittest.TestCase):
 
     def setUp(self) -> None:
         self.c = Commons(self, "alice", "bob", "carol")
+
+    def test_refusals_table_keeps_the_latest(self) -> None:
+        c = self.c
+        with mock.patch.object(vocabulary, "REFUSALS_KEPT", 3):
+            for number in range(5):
+                c.refused_as("alice", "unknown_record", "receipt", f"alice-{number + 1}")
+        details = [row[0] for row in c.query("SELECT detail FROM refusals ORDER BY id")]
+        self.assertEqual(len(details), 3)
+        self.assertIn("alice-5", details[-1])
 
     def test_note_reports_only_its_authors_open_causes_in_admission_order(self) -> None:
         c = self.c
@@ -211,6 +221,54 @@ class ArgumentBytes(unittest.TestCase):
         self.assertEqual(status, 2, doc)
         self.assertEqual(doc["refusal"]["code"], code)
         self.assertEqual(c.head(), before)
+
+
+class Enrollment(unittest.TestCase):
+    def setUp(self) -> None:
+        self.c = Commons(self, "alice")
+
+    def test_layout_and_modes(self) -> None:
+        c = self.c
+        reply = c.enroll("bob", "--runtime", "codex")
+        self.assertEqual(reply["enrollment"], c.enrollment("bob"))
+        self.assertEqual(stat.S_IMODE(os.stat(c.folder).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(reply["enrollment"]).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(reply["command"]).st_mode), 0o700)
+        for part in ("drafts", "outgoing", "incoming"):
+            self.assertEqual(
+                stat.S_IMODE(os.stat(Path(c.folder, "work", "bob", part)).st_mode), 0o700
+            )
+        self.assertEqual(
+            c.events("participant.enrolled")[-1],
+            {"name": "bob", "runtime": "codex", "signals": False},
+        )
+        self.assertEqual(c.events("participant.enrolled")[0]["runtime"], "unspecified")
+        identity = json.loads(Path(c.folder, "commons.json").read_text())
+        self.assertEqual(sorted(identity), ["axs", "created_at_ms", "id", "name"])
+
+    def test_init_refusals(self) -> None:
+        c = self.c
+        self.assertEqual(
+            c.run("init", "--commons", c.folder, "--name", "x").document()["refusal"]["code"],
+            "commons_exists",
+        )
+        busy = Path(c.temporary, "busy")
+        busy.mkdir()
+        (busy / "file").write_text("x")
+        self.assertEqual(
+            c.run("init", "--commons", str(busy), "--name", "x").document()["refusal"]["code"],
+            "commons_exists",
+        )
+        self.assertEqual(
+            c.run(
+                "init", "--commons", str(Path(c.temporary, "new")), "--name", "Bad Name"
+            ).document()["refusal"]["code"],
+            "invalid_argument",
+        )
+        empty = Path(c.temporary, "empty")
+        empty.mkdir()
+        self.assertEqual(c.run("init", "--commons", str(empty), "--name", "fresh").exit_status(), 0)
+        self.assertEqual(sorted(os.listdir(c.temporary)), sorted(["commons", "busy", "empty"]))
 
 
 class Artifacts(unittest.TestCase):
