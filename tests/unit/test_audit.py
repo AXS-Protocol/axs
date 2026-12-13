@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -462,8 +463,6 @@ class Plants(unittest.TestCase):
                     "refs": [],
                 }
                 data = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
-                import hashlib  # noqa: PLC0415
-
                 fingerprint = hashlib.sha256(data).hexdigest()
                 payload = {
                     "author": "alice",
