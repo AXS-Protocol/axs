@@ -780,6 +780,38 @@ class Monitor(unittest.TestCase):
                 last = self.rows()[-1]
                 self.assertEqual((last["outcome"], last["notes"]), ("unreadable", ["unreadable"]))
 
+    def test_baseline_a_help_reply_needs_no_list_and_changes_no_state(self) -> None:
+        listed = {"ok": True, "drafts": [{"id": "d1"}]}
+        calls = [call("first", "drafts", 500, listed)]
+        for n, command in enumerate(("worklist", "receive", "drafts")):
+            shown = {"ok": True, "help": f"usage: axs {command}"}
+            argv = ["/example/bin/first", command, "--help"]
+            calls.append(call("first", command, 600 + 20 * n, shown, argv=argv))
+        self.write([*clean_round(), *calls])
+        status, out = self.check()
+        self.assertEqual(status, 0, out)
+        self.assertEqual([r["outcome"] for r in self.rows()[-3:]], ["success"] * 3)
+        page = (self.folder / "monitor" / "report.md").read_text("utf-8")
+        self.assertIn("| first | help | 3 |", page)
+        self.assertIn("| first | 6 | 0 | 1 | 0 | 0 |", page)
+        self.assertIn("- first: d1", page)
+
+    def test_plant_a_help_reply_with_a_malformed_list_stays_unreadable(self) -> None:
+        cases = {
+            "worklist": {"ok": True, "help": "usage: axs worklist", "items": None},
+            "receive": {"ok": True, "help": 1},
+            "drafts": {"ok": True, "help": "usage: axs drafts", "drafts": {}},
+        }
+        for command, document in cases.items():
+            with self.subTest(command=command):
+                self.tearDown()
+                self.setUp()
+                self.write([*clean_round(), call("first", command, 600, document)])
+                status, out = self.check()
+                self.assertEqual(status, 1, out)
+                last = self.rows()[-1]
+                self.assertEqual((last["outcome"], last["notes"]), ("unreadable", ["unreadable"]))
+
     def test_baseline_a_reply_of_another_command_needs_no_list(self) -> None:
         reception = {"state": "received", "received": {"position": 2, "at_ms": 210}}
         receipt = {"ok": True, "record": {"id": "r1"}, "recipients": {"first": reception}}

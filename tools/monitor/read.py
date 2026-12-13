@@ -315,7 +315,13 @@ def classify(found: Observation) -> None:
 def malformed(command: str | None, reply: dict[str, Any]) -> bool:
     """Whether a successful reply lacks the list its command's checks read."""
     key = LISTED.get(command or "")
-    return reply.get("ok") is True and key is not None and not isinstance(reply.get(key), list)
+    listless = key is not None and not isinstance(reply.get(key), list)
+    return reply.get("ok") is True and listless and not helped(reply)
+
+
+def helped(reply: dict[str, Any]) -> bool:
+    """Whether a reply is exactly a successful help text."""
+    return set(reply) == {"ok", "help"} and reply["ok"] is True and isinstance(reply["help"], str)
 
 
 def record_ids(reply: dict[str, Any]) -> list[str]:
@@ -1093,7 +1099,9 @@ def report(observations: list[Observation], folder: Path, found: dict[str, Any])
         tally = per[str(o.participant)]
         tally["calls"] += 1
         tally["admitted"] += admitted(o) is True
-        tally["received"] += o.command == "receive" and o.outcome == "success"
+        tally["received"] += (
+            o.command == "receive" and o.outcome == "success" and label(o) != "help"
+        )
         tally["refused"] += o.outcome.startswith("refusal:")
         tally["unknown"] += o.outcome.startswith("unknown:") or admitted(o) is None
     lines += [
@@ -1179,6 +1187,8 @@ def drafts_last(observations: list[Observation]) -> dict[str, list[str]]:
     last: dict[str, list[str]] = {}
     for o in observations:
         if o.command == "drafts" and o.outcome == "success" and o.reply is not None:
+            if label(o) == "help":
+                continue
             listed = o.reply.get("drafts", [])
             last[str(o.participant)] = [str(d.get("id")) for d in listed if isinstance(d, dict)]
     return last
