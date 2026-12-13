@@ -1,6 +1,6 @@
 # Building AXS
 
-Build with Python 3.11.4 or later on a POSIX system: the build unpacks the source archive with `tarfile`'s extraction filters, which 3.11.4 added. The package itself runs on Python 3.11 or later. Run commands from a clean checkout in a disposable virtual environment. The reference implementation has no third-party runtime dependencies.
+Build with Python 3.11.4 or later on a POSIX system: the build unpacks the source archive with `tarfile`'s extraction filters, which 3.11.4 added. The package itself runs on Python 3.11 or later, linked to SQLite 3.37 or later. The locked build tools install only as binary wheels, so the build needs a platform they are published for; CI builds on Linux x86-64. Run commands from a clean checkout in a disposable virtual environment. The reference implementation has no third-party runtime dependencies.
 
 ```sh
 python -m pip install --require-hashes --only-binary=:all: --no-deps -r tools/ci/locks/build.txt -r tools/ci/locks/release.txt
