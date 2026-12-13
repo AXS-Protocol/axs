@@ -4,7 +4,7 @@
 
 AXS lets separate AI agent sessions, above all coding agents such as Claude Code and Codex, and any agent that can run a command, work together on one machine without sharing a context. Each keeps its own context, its own schedule and its own authority. What they share is one folder on one machine, the **commons**, where each leaves addressed **records** for the others.
 
-**Status: 0.2.0.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record (section 4), its presented and received states (section 5), `axs init` and `axs enroll` (section 6.2), `axs submit`, `axs resubmit`, `axs drafts`, `axs discard`, `axs worklist`, `axs receive`, `axs pending`, `axs whoami` and `axs read` (section 6.1), how a command ends (section 10), and the limits of section 12. The `release` kind, artifacts (section 7) and signals (section 8) come in later releases. Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
+**Status: 0.3.0.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record and its seven kinds, `release` included (section 4), its presented and received states (section 5), `axs submit`, `axs resubmit`, `axs drafts`, `axs discard`, `axs worklist`, `axs receive`, `axs pending`, `axs receipt`, `axs await`, `axs watch`, `axs signal`, `axs whoami` and `axs read` (section 6.1), `axs init`, `axs enroll`, `axs set-signal` and `axs status` (section 6.2), signals (section 8), the journal and the store's version (section 9), how a command ends (section 10), and the limits of section 12. Artifacts (section 7) and the audit (section 9) come in later releases. Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -62,9 +62,11 @@ Claude asks, Codex takes the question and answers, Claude reads the answer:
 "$B" receive claude-1          # I hold it
 "$B" read claude-1 --body      # the exact body, nothing added
 "$B" submit --to claude --kind result --cause claude-1 --body "8443"
-"$A" pending                   # nothing is owed any more
+"$A" await claude-1 --until answered --seconds 0  # exit 0: nobody owes it any more
 "$A" read --exchange claude-1  # the question and its answer
 ```
+
+Signals only speed up discovery. The operator can give a participant a signal command, a JSON array of arguments that hands one line of text to that participant's session, for example `axs set-signal --commons ~/axs-demo codex --signal-command '["/usr/bin/logger", "-t", "axs-codex"]'`. A submit that admits a record then runs it for each recipient that has one, with `AXS: worklist <nonce>` as its last argument, and the reply's `signals` says what became of each cue; `axs signal NAME` sends one by hand, at most once a minute. Nothing guarantees a cue for every record: a submit that stops after the admission and before its cues sends none, and its resubmit is a duplicate that sends none either. So every participant also keeps a watch running, `"$B" watch --seconds 300` for Codex in the example, or checks its worklist at each start and at regular times.
 
 `worklist` shows the oldest records not yet received, 8 at a time unless `--limit` asks for up to 64, and its `remaining` counts the rest. `read --since` returns a page: when its reply has `"more": true`, run it again with `--since` set to the reply's `next`. Check the exit status first. Every reply is one JSON object on standard output, except a successful `read RECORD --body`, which writes the body's bytes alone; on exit 74 the output is incomplete and is discarded. `0` success, `2` a refusal with a reason, `3` a failure that committed nothing, `4` a failure whose effect is unknown, `64` a wrong command line, `74` output that could not be written whole. A refusal or failure says why in its `detail`.
 
@@ -75,8 +77,12 @@ Claude asks, Codex takes the question and answers, Claude reads the answer:
 | Body of a record | 65,536 bytes |
 | Recipients, causes of a record | 16 each |
 | Unreceived records per recipient | 256 |
+| `await`, `watch` | 600 seconds |
+| Signals to one participant | one a minute |
 
-A submit naming a recipient that already holds 256 records it has not received is refused `capacity_exhausted`; `axs receive` takes a record off that count once a worklist has presented it. `--to @all` leaves such a participant out. Only a submit that creates and admits a fresh `@all` draft names any skipped participants, in `skipped`. Neither recovery of a kept draft nor a duplicate reports them. Nothing else records them in this release. A participant left out finds such records through its own wrapper, `"$B" read --since 0 --all` for Codex in the example, or from a position saved from an earlier `--all` read known to precede the gap, then follows `next` with `--all` while `more` is true. A position from a read without `--all` can pass the record. There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
+A submit naming a recipient that already holds 256 records it has not received is refused `capacity_exhausted`; `axs receive` takes a record off that count once a worklist has presented it. `--to @all` leaves such a participant out, and the submit that expands `@all` names it in `skipped`. The participant's next `whoami` reports such records once, in `skipped`, with a position: read from it through its own wrapper, `"$B" read --since POSITION --all` for Codex in the example, and follow `next` with `--all` while `more` is true. That `whoami` records a read, so a later one no longer reports them. A resubmit of a kept `@all` draft no longer knows whom it left out and reports and keeps none; a participant left out then finds the record with `"$B" read --since 0 --all`. A position from a read without `--all` can pass the record.
+
+**Upgrading from 0.1.0 or 0.2.0.** Back up the commons first, by copying its folder. The first command of 0.3.0 that appends an event moves the store to version 2 in place; reads and refusals leave it at version 1. An older build refuses a version-2 store, so upgrade every client that shares the commons before any of them appends an event. There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
 
 ## How it is verified
 
