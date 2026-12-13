@@ -192,6 +192,19 @@ class RecordRow:
 
 
 @dataclass(frozen=True)
+class RecipientRow:
+    """One recipient's presentation, reception and answer for one record."""
+
+    name: str
+    state: str
+    presented_position: int | None
+    presented_at_ms: int | None
+    received_position: int | None
+    received_at_ms: int | None
+    answered: bool
+
+
+@dataclass(frozen=True)
 class WorkItem:
     """One unreceived record of a worklist with the caller's state for it."""
 
@@ -223,6 +236,16 @@ class ParticipantRow:
 
     name: str
     runtime: str
+
+
+@dataclass(frozen=True)
+class ParticipantActivity:
+    """What ``status`` shows for one participant, apart from its last read."""
+
+    worklist: int
+    oldest_unreceived_ms: int | None
+    owed: int
+    last_wrote_ms: int | None
 
 
 def _int(value: object) -> int:
@@ -487,6 +510,15 @@ class Store:
                 _rollback(self.conn)
             raise
 
+    def data_version(self) -> int:
+        """Return a number that changes whenever another connection commits."""
+        try:
+            row = self._one("PRAGMA data_version", ())
+        except sqlite3.Error as error:
+            raise storage_failure(error, COMMITTED_NO) from error
+        assert row is not None
+        return _int(row[0])
+
     # Rows.
 
     def _one(self, sql: str, params: tuple[object, ...]) -> tuple[object, ...] | None:
@@ -574,6 +606,27 @@ class Store:
             row = self._one(_SELECT_RECORD_BY_LABEL, (reference,))
         return None if row is None else _record_row(row)
 
+    def recipient_rows(self, record_id: str) -> list[RecipientRow]:
+        """Return each recipient's state for a record, by name."""
+        rows = self._rows(
+            "SELECT recipient, state, presented_position, presented_at_ms, received_position, "
+            "received_at_ms, answered_position FROM recipients WHERE record_id = ? "
+            "ORDER BY recipient",
+            (record_id,),
+        )
+        return [
+            RecipientRow(
+                name=_str(row[0]),
+                state=_str(row[1]),
+                presented_position=_optional_int(row[2]),
+                presented_at_ms=_optional_int(row[3]),
+                received_position=_optional_int(row[4]),
+                received_at_ms=_optional_int(row[5]),
+                answered=row[6] is not None,
+            )
+            for row in rows
+        ]
+
     def recipient_state(self, record_id: str, name: str) -> str | None:
         """Return ``name``'s state for a record, or None if it is not a recipient."""
         state = self._value(
@@ -606,6 +659,18 @@ class Store:
             (record_id, kind, author),
         )
         return [_str(row[0]) for row in rows]
+
+    def releases(self, record_id: str, author: str) -> dict[str, list[str]]:
+        rows = self._rows(
+            "SELECT p.recipient, r.label FROM causes c JOIN records r ON r.id = c.record_id "
+            "JOIN recipients p ON p.record_id = r.id "
+            "WHERE c.cause_id = ? AND r.kind = ? AND r.author = ? ORDER BY r.position",
+            (record_id, v.KIND_RELEASE, author),
+        )
+        labels: dict[str, list[str]] = {}
+        for recipient, label in rows:
+            labels.setdefault(_str(recipient), []).append(_str(label))
+        return labels
 
     def records_after(self, since: int, count: int) -> Iterator[RecordRow]:
         """Return records admitted after a journal position, in admission order."""
@@ -731,6 +796,14 @@ class Store:
                 "(SELECT 1 FROM records WHERE id = recipients.record_id AND kind IN (?, ?))",
                 [(position, cause, record.author, *v.ASKING_KINDS) for cause in record.causes],
             )
+        elif record.kind == v.KIND_RELEASE:
+            self.conn.execute(
+                "UPDATE recipients SET asking = 0 WHERE author = ? AND asking = 1 "
+                "AND answered_position IS NULL "
+                "AND record_id IN (SELECT cause_id FROM causes WHERE record_id = ?) "
+                "AND recipient IN (SELECT recipient FROM recipients WHERE record_id = ?)",
+                (record.author, record.id, record.id),
+            )
         return Admission(record.id, label, decision.fingerprint, position, at_ms)
 
     def worklist(self, name: str, count: int) -> Iterator[WorkItem]:
@@ -808,3 +881,63 @@ class Store:
                 (name,),
             )
         )
+
+    def activity(self, name: str) -> ParticipantActivity:
+        """Return the worklist, oldest unreceived, owed answers and last write of ``name``."""
+        oldest = self._value(
+            "SELECT r.admitted_at_ms FROM recipients AS p INDEXED BY recipients_by_state "
+            "JOIN records AS r ON r.id = p.record_id "
+            "WHERE p.recipient = ? AND p.state IN (?, ?) ORDER BY p.record_position LIMIT 1",
+            (name, v.STATE_ADMITTED, v.STATE_PRESENTED),
+        )
+        admitted = self._value(
+            "SELECT admitted_at_ms FROM records WHERE author = ? ORDER BY position DESC LIMIT 1",
+            (name,),
+        )
+        received = self._value(
+            "SELECT received_at_ms FROM recipients WHERE recipient = ? "
+            "AND received_position IS NOT NULL ORDER BY received_position DESC LIMIT 1",
+            (name,),
+        )
+        writes = [_int(value) for value in (admitted, received) if value is not None]
+        return ParticipantActivity(
+            worklist=self.unreceived_count(name),
+            oldest_unreceived_ms=_optional_int(oldest),
+            owed=self.owed_by_count(name),
+            last_wrote_ms=max(writes) if writes else None,
+        )
+
+    def artifact_count(self) -> int:
+        """Return the number of stored artifacts."""
+        return _int(self._value("SELECT count(*) FROM artifacts", ()))
+
+    def signal_history(self) -> Iterator[tuple[str, str, int, str]]:
+        rows = self._rows(
+            "SELECT sender, target, intended_at_ms, outcome FROM signals "
+            "ORDER BY intended_position",
+            (),
+        )
+        for sender, target, at_ms, outcome in rows:
+            yield (
+                _str(sender),
+                _str(target),
+                _int(at_ms),
+                v.OUTCOME_UNKNOWN if outcome is None else _str(outcome),
+            )
+
+    def kept_refusals(self) -> Iterator[tuple[str, str, str, int]]:
+        rows = self._rows(
+            "SELECT participant, command, code, at_ms FROM refusals "
+            "WHERE participant IS NOT NULL ORDER BY id",
+            (),
+        )
+        for participant, command, code, at_ms in rows:
+            yield _str(participant), _str(command), _str(code), _int(at_ms)
+
+    def refusal_counts(self, since_ms: int) -> dict[str, int]:
+        """Return the number of kept refusals per code since a time."""
+        rows = self._rows(
+            "SELECT code, count(*) FROM refusals WHERE at_ms >= ? GROUP BY code ORDER BY code",
+            (since_ms,),
+        )
+        return {_str(row[0]): _int(row[1]) for row in rows}

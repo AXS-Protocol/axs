@@ -39,6 +39,10 @@ from axs.store import RecordRow, Store, Transaction
 P = ParamSpec("P")
 
 
+POLL_SECONDS = 0.25
+DAY_MS = 24 * 60 * 60 * 1000
+
+
 FAULT_BEFORE_COMMIT = "die_before_commit"
 FAULT_AFTER_COMMIT = "die_after_commit"
 
@@ -282,7 +286,7 @@ def submit(ctx: Context, request: SubmitRequest) -> Success:
                 )
             except FailureError as error:
                 if request.record_id is not None and ctx.progress.draft_id is None:
-                    error.failure = replace(error.failure, next=f"axs read {formed.id}")
+                    error.failure = replace(error.failure, next=f"axs receipt {formed.id}")
                 raise
             if not published and not _compare_kept(ctx, name, formed.id, formed):
                 raise FailureError(
@@ -707,6 +711,121 @@ def _found(opened: Store, reference: str) -> RecordRow:
     return row
 
 
+def _receipt(
+    opened: Store, row: RecordRow, stored: JsonObject | None = None
+) -> tuple[JsonObject, list[str], list[str]]:
+    """Return a record's receipt with its recipients' states and answers, at one position."""
+    asking = rules.asks(row.kind)
+    recipients: JsonObject = {}
+    states: list[str] = []
+    answers: list[str] = []
+    releases = opened.releases(row.id, row.author) if asking else {}
+    for entry in opened.recipient_rows(row.id):
+        described: JsonObject = {
+            "state": entry.state,
+            "presented": _moment(entry.presented_position, entry.presented_at_ms),
+            "received": _moment(entry.received_position, entry.received_at_ms),
+        }
+        if asking:
+            released_by = releases.get(entry.name, [])
+            answer = rules.recipient_answer(entry.answered, bool(released_by))
+            described["answer"] = answer
+            described["answered_by"] = [*opened.citing_labels(row.id, v.KIND_RESULT, entry.name)]
+            described["released_by"] = [*released_by]
+            answers.append(answer)
+        recipients[entry.name] = described
+        states.append(entry.state)
+    record: JsonObject = {
+        "id": row.id,
+        "label": row.label,
+        "fingerprint": row.fingerprint,
+        "kind": row.kind,
+        "author": row.author,
+        "exchange": row.exchange,
+    }
+    if stored is None:
+        stored = _record_json(row)
+    if "subject" in stored:
+        record["subject"] = stored["subject"]
+    receipt: JsonObject = {
+        "record": record,
+        "admitted": {"position": row.position, "at_ms": row.at_ms},
+        "recipients": recipients,
+        "state": rules.overall_state(states),
+    }
+    if asking:
+        receipt["answer"] = rules.answer_state(answers)
+    receipt["observed_position"] = opened.head()[0]
+    return receipt, states, answers
+
+
+def _moment(position: int | None, at_ms: int | None) -> JsonValue:
+    """Return ``{"position", "at_ms"}`` or null."""
+    if position is None or at_ms is None:
+        return None
+    return {"position": position, "at_ms": at_ms}
+
+
+@_operation("receipt")
+def receipt(ctx: Context, reference: str) -> Success:
+    """What the commons knows about one record, read at one journal position."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        _verify(opened, ctx)
+        found, _, _ = _receipt(opened, _found(opened, reference))
+    return Success(found)
+
+
+def _seconds(text: str | None) -> int:
+    """Return a ``--seconds`` value from 0 to 600, 30 when absent."""
+    if text is None:
+        return v.WAIT_SECONDS_DEFAULT
+    return _value(rules.parse_count(text, "--seconds", 0, v.WAIT_SECONDS_MAX))
+
+
+@_operation("await")
+def await_state(ctx: Context, reference: str, until_text: str, seconds_text: str | None) -> Success:
+    """Wait until a record reaches a state for every recipient, or until the deadline."""
+    with _store(ctx, writable=False) as opened:
+        with opened.reading():
+            _verify(opened, ctx)
+            until = rules.parse_until(until_text)
+            if isinstance(until, Refusal):
+                _refuse(until)
+            seconds = _seconds(seconds_text)
+            row = _found(opened, reference)
+            _check(rules.check_until(until, row.kind, row.label))
+        deadline = time.monotonic() + seconds
+
+        def observe() -> tuple[JsonObject, bool]:
+            with opened.reading():
+                found, states, answers = _receipt(opened, row)
+            return found, rules.until_reached(until, states, answers)
+
+        found, reached = _poll(opened, deadline, observe)
+    return Success({"satisfied": reached, "receipt": found}, not_yet=not reached)
+
+
+def _poll(
+    opened: Store, deadline: float, observe: Callable[[], tuple[JsonObject, bool]]
+) -> tuple[JsonObject, bool]:
+    """Observe until satisfied or past the deadline, re-reading only after another commit.
+
+    No transaction is open while sleeping, so no lock is held.
+    """
+    version = opened.data_version()
+    found, reached = observe()
+    while not reached:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(POLL_SECONDS, remaining))
+        current = opened.data_version()
+        if current != version:
+            version = current
+            found, reached = observe()
+    return found, reached
+
+
 @dataclass(frozen=True)
 class ReadRequest:
     """The arguments of ``read``: one record, one exchange, or records after a position."""
@@ -721,7 +840,7 @@ class ReadRequest:
 
 @_operation("read")
 def read(ctx: Context, request: ReadRequest) -> Success:
-    """One record with its corrections, or records in admission order."""
+    """One record with its receipt, or records in admission order."""
     with _store(ctx, writable=False) as opened, opened.reading():
         name = _verify(opened, ctx)
         if request.record is not None:
@@ -733,13 +852,15 @@ def read(ctx: Context, request: ReadRequest) -> Success:
 
 
 def _read_record(opened: Store, reference: str) -> JsonObject:
-    """Return one record, its label, and its corrections."""
+    """Return one record with its label, corrections and receipt."""
     row = _found(opened, reference)
     stored = _record_json(row)
+    found, _, _ = _receipt(opened, row, stored)
     return {
         "record": stored,
         "label": row.label,
         "corrected_by": _corrected_by(opened, row),
+        "receipt": found,
     }
 
 
@@ -829,6 +950,86 @@ def pending(ctx: Context) -> Success:
         ]
     _touch_last_read(ctx, name)
     return Success({"owed_by_me": owed_by, "owed_to_me": owed_to})
+
+
+@dataclass
+class _Signals:
+    counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(v.SIGNAL_OUTCOMES, 0))
+    last_ms: int | None = None
+
+    def add(self, outcome: str, at_ms: int) -> None:
+        self.counts[outcome] += 1
+        self.last_ms = at_ms
+
+    def report(self) -> JsonObject:
+        return {**self.counts, "last_ms": self.last_ms}
+
+
+@dataclass
+class _Refusals:
+    by_command: dict[str, dict[str, int]] = field(default_factory=dict)
+    last_ms: int | None = None
+
+    def add(self, command: str, code: str, at_ms: int) -> None:
+        counts = self.by_command.setdefault(command, {})
+        counts[code] = counts.get(code, 0) + 1
+        self.last_ms = at_ms
+
+    def report(self) -> JsonObject:
+        return {
+            "by_command": {key: dict(counts) for key, counts in self.by_command.items()},
+            "last_ms": self.last_ms,
+        }
+
+
+@_operation("status")
+def status(ctx: Context) -> Success:
+    """The commons at a glance."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        if ctx.caller is not None:
+            _verify(opened, ctx)
+        commons_id, commons_name = opened.commons_identity()
+        position, digest = opened.head()
+        participants: JsonObject = {}
+        rows = opened.participants()
+        latest = {row.name: enrollment.last_read_ms(ctx.folder, row.name) for row in rows}
+        sent = {row.name: _Signals() for row in rows}
+        received = {row.name: _Signals() for row in rows}
+        refused = {row.name: _Refusals() for row in rows}
+        for sender, target, at_ms, outcome in opened.signal_history():
+            sent[sender].add(outcome, at_ms)
+            received[target].add(outcome, at_ms)
+        for participant, command, code, at_ms in opened.kept_refusals():
+            if participant in refused:
+                refused[participant].add(command, code, at_ms)
+        for row in rows:
+            activity = opened.activity(row.name)
+            participants[row.name] = {
+                "runtime": row.runtime,
+                "signals": False,
+                "signals_to": received[row.name].report(),
+                "signals_by": sent[row.name].report(),
+                "markers": [],
+                "refusals": refused[row.name].report(),
+                "worklist": activity.worklist,
+                "oldest_unreceived_ms": activity.oldest_unreceived_ms,
+                "owed": activity.owed,
+                "last_wrote_ms": activity.last_wrote_ms,
+                "last_read_ms": latest[row.name],
+                "skipped": {"records": 0, "since": None},
+            }
+        counts: JsonObject = {}
+        counts.update(opened.refusal_counts(ctx.clock() - DAY_MS))
+        reply: JsonObject = {
+            "commons": {"id": commons_id, "name": commons_name},
+            "journal": {"position": position, "hash": digest},
+            "records": opened.record_count(),
+            "artifacts": opened.artifact_count(),
+            "participants": participants,
+            "shared_markers": [],
+            "refusals": {"last_24h": counts},
+        }
+    return Success(reply)
 
 
 def init(

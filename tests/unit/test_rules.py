@@ -133,7 +133,7 @@ class Admissions(unittest.TestCase):
                 candidate(kind=v.KIND_CORRECTION, causes=("bob-1",), exchange=None),
                 facts(),
             ),
-            (v.INVALID_RECORD, candidate(kind=v.KIND_RELEASE), facts()),
+            (v.NOTHING_TO_RELEASE, candidate(kind=v.KIND_RELEASE), facts()),
         ]
         for expected, given, known in table:
             with self.subTest(expected=expected, given=given):
@@ -268,6 +268,37 @@ class Reception(unittest.TestCase):
         assert isinstance(decided, tuple)
         self.assertEqual(
             [(item.id, item.duplicate) for item in decided], [("id4", True), ("id3", False)]
+        )
+
+
+class States(unittest.TestCase):
+    """The least advanced state, answers, and await's condition."""
+
+    def test_overall_state_and_answer(self) -> None:
+        self.assertEqual(
+            rules.overall_state([v.STATE_RECEIVED, v.STATE_PRESENTED]), v.STATE_PRESENTED
+        )
+        self.assertEqual(
+            rules.overall_state([v.STATE_RECEIVED, v.STATE_ADMITTED]), v.STATE_ADMITTED
+        )
+        self.assertEqual(rules.answer_state([v.ANSWER_ANSWERED, v.ANSWER_OPEN]), v.ANSWER_OPEN)
+        self.assertEqual(
+            rules.answer_state([v.ANSWER_ANSWERED, v.ANSWER_ANSWERED]), v.ANSWER_ANSWERED
+        )
+
+    def test_until_reached(self) -> None:
+        states = [v.STATE_RECEIVED, v.STATE_PRESENTED]
+        self.assertTrue(
+            rules.until_reached(v.STATE_PRESENTED, states, [v.ANSWER_OPEN, v.ANSWER_OPEN])
+        )
+        self.assertFalse(
+            rules.until_reached(v.STATE_RECEIVED, states, [v.ANSWER_OPEN, v.ANSWER_OPEN])
+        )
+        self.assertTrue(
+            rules.until_reached(v.ANSWER_ANSWERED, states, [v.ANSWER_ANSWERED, v.ANSWER_ANSWERED])
+        )
+        self.assertFalse(
+            rules.until_reached(v.ANSWER_ANSWERED, states, [v.ANSWER_ANSWERED, v.ANSWER_OPEN])
         )
 
 

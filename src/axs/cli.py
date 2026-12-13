@@ -126,22 +126,7 @@ def _dispatch(args: argparse.Namespace, progress: Progress) -> Ending:
         if progress.publication is not None:
             return _publication_failure(error, progress.publication)
         failure = error.failure if isinstance(error, FailureError) else _unexpected(error, progress)
-        if failure.next is not None:
-            return failure
-        if progress.draft_id is not None:
-            failure = dataclasses.replace(failure, next=f"axs resubmit {progress.draft_id}")
-        elif progress.admitted_id is not None:
-            failure = dataclasses.replace(failure, next=f"axs read {progress.admitted_id}")
-        elif args.command_name == "enroll" and failure.committed == COMMITTED_UNKNOWN:
-            failure = dataclasses.replace(
-                failure,
-                next=(
-                    f"Run bin/{args.name} whoami in the same commons. "
-                    f"If it confirms {args.name}, enrollment succeeded. "
-                    "Retry the same enroll only if it reports not_enrolled."
-                ),
-            )
-        return failure
+        return _finish_failure(failure, args, progress)
 
 
 def _unexpected(error: BaseException, progress: Progress) -> Failure:
@@ -167,6 +152,31 @@ def _publication_failure(error: BaseException, publication: Publication) -> Fail
         next=f"Check the id in {os.path.join(publication.target, 'commons.json')!r}.",
         position=error.failure.position if isinstance(error, FailureError) else None,
     )
+
+
+def _finish_failure(failure: Failure, args: argparse.Namespace, progress: Progress) -> Failure:
+    """Give the recovery step for the last known state of this command."""
+    command = args.command_name
+    if failure.next is not None:
+        return failure
+    if progress.draft_id is not None:
+        return dataclasses.replace(failure, next=f"axs resubmit {progress.draft_id}")
+    if progress.admitted_id is not None:
+        return dataclasses.replace(failure, next=f"axs read {progress.admitted_id}")
+    if command == "enroll" and failure.committed == COMMITTED_UNKNOWN:
+        return dataclasses.replace(
+            failure,
+            next=(
+                f"Run bin/{args.name} whoami in the same commons. "
+                f"If it confirms {args.name}, enrollment succeeded. "
+                "Retry the same enroll only if it reports not_enrolled."
+            ),
+        )
+    if failure.committed == COMMITTED_UNKNOWN:
+        return dataclasses.replace(
+            failure, next=f"axs status, then axs {command} again if it did not take effect"
+        )
+    return failure
 
 
 def _output(ending: Ending) -> bytes:
@@ -205,6 +215,15 @@ def _participant(args: argparse.Namespace, progress: Progress) -> commons.Contex
 def _operator(args: argparse.Namespace, progress: Progress) -> commons.Context:
     """Return the context of an operator command."""
     return commons.Context.for_commons(str(args.commons), progress)
+
+
+def _either(args: argparse.Namespace, progress: Progress) -> commons.Context:
+    """Return the context of ``status``: a commons, or an enrollment."""
+    if args.commons is not None and args.enrollment is not None:
+        raise UsageError(f"axs {args.command_name}: give --commons or --enrollment, not both")
+    if args.commons is not None:
+        return _operator(args, progress)
+    return _participant(args, progress)
 
 
 # Handlers.
@@ -275,6 +294,17 @@ def _receive(args: argparse.Namespace, progress: Progress) -> Ending:
     return commons.receive(_participant(args, progress), tuple(args.records))
 
 
+def _receipt(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs receipt RECORD``."""
+    return commons.receipt(_participant(args, progress), str(args.record))
+
+
+def _await(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs await RECORD --until STATE``."""
+    ctx = _participant(args, progress)
+    return commons.await_state(ctx, str(args.record), str(args.until), args.seconds)
+
+
 def _read(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs read`` in its three forms."""
     _check_read_form(args)
@@ -342,6 +372,11 @@ def _enroll(args: argparse.Namespace, progress: Progress) -> Ending:
 # The parser.
 
 
+def _status(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs status``."""
+    return commons.status(_either(args, progress))
+
+
 def _parser() -> _Parser:
     """Build the parser of every command."""
     parser = _Parser(prog="axs", description="Run axs help COMMAND for command usage.")
@@ -362,10 +397,13 @@ def _parser() -> _Parser:
     command("drafts", _drafts)
     command("worklist", _worklist).add_argument("--limit", action=_Once, metavar="N")
     command("receive", _receive).add_argument("records", nargs="+", metavar="RECORD")
+    command("receipt", _receipt).add_argument("record", metavar="RECORD")
+    _add_await(command("await", _await))
     _add_read(command("read", _read))
     command("pending", _pending)
     _add_init(command("init", _init, participant=False))
     _add_enroll(command("enroll", _enroll, participant=False))
+    _add_commons(command("status", _status), required=False)
     return parser
 
 
@@ -385,6 +423,13 @@ def _add_submit(parser: _Parser) -> None:
     parser.add_argument("--subject", action=_Once, metavar="TEXT")
     parser.add_argument("--cause", action="append", metavar="RECORD")
     parser.add_argument("--id", action=_Once, metavar="UUID")
+
+
+def _add_await(parser: _Parser) -> None:
+    """Add the arguments of ``await``."""
+    parser.add_argument("record", metavar="RECORD")
+    parser.add_argument("--until", action=_Once, required=True, metavar="STATE")
+    parser.add_argument("--seconds", action=_Once, metavar="N")
 
 
 def _add_read(parser: _Parser) -> None:

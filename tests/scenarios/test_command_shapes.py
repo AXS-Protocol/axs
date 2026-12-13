@@ -17,6 +17,9 @@ class Contract(ScenarioCase):
             "worklist",
             "receive",
             "read",
+            "await",
+            "receipt",
+            "status",
             "pending",
             "version",
         ):
@@ -39,6 +42,9 @@ class Contract(ScenarioCase):
             "refs": [],
             "subject": "weather",
         }
+        receipt = expect_ok(self.call(self.a, "receipt", item["id"]))
+        receipt.pop("ok")
+        self.assertEqual(observed.pop("receipt"), receipt)
         self.assertEqual(
             observed, {"ok": True, "record": expected, "label": "alice-1", "corrected_by": []}
         )

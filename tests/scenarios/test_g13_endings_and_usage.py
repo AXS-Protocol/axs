@@ -14,7 +14,9 @@ class Contract(ScenarioCase):
             ["worklist", "--limit", "1", "--limit", "2"],
             ["pending", "extra"],
             ["receive"],
-            ["status"],
+            ["status", "extra"],
+            ["receipt"],
+            ["await", "alice-1"],
             ["resubmit"],
         ]:
             expect_usage(self.call(self.a, *form))

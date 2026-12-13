@@ -30,6 +30,8 @@ from axs.record import (
 )
 
 _DECIMAL = re.compile(r"[0-9]{1,18}")
+_STATE_ORDER = (v.STATE_ADMITTED, v.STATE_PRESENTED, v.STATE_RECEIVED)
+UNTIL_STATES = (v.STATE_PRESENTED, v.STATE_RECEIVED, v.ANSWER_ANSWERED)
 
 
 def record_id_of(reference: str) -> str | None:
@@ -215,9 +217,7 @@ def candidate_form_problem(candidate: Candidate, facts: AdmissionFacts) -> str |
         _caller_problem(candidate, facts),
         recipients_problem(candidate.recipients),
         _exchange_problem(candidate),
-        "This record kind is unavailable."
-        if candidate.kind == v.KIND_RELEASE
-        else kind_problem(candidate.kind),
+        kind_problem(candidate.kind),
         subject_problem(candidate.subject),
         body_problem(candidate.body),
         _causes_problem(candidate, facts),
@@ -331,11 +331,11 @@ def _causes(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
 
 
 def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
-    """A result answers an asking record addressed to its author; a correction cites its own."""
+    """Check what the author may answer, correct or release."""
     causes = [facts.causes[reference] for reference in candidate.causes]
     author = candidate.author
     if candidate.kind == v.KIND_RESULT and not any(
-        cause.kind in v.ASKING_KINDS and author in cause.recipients for cause in causes
+        asks(cause.kind) and author in cause.recipients for cause in causes
     ):
         if any(cause.kind == v.KIND_NOTE for cause in causes):
             return Refusal(
@@ -353,6 +353,19 @@ def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
             f"A correction must cite an earlier record by {author}; "
             f"no cause of record {candidate.id} is one.",
         )
+    if candidate.kind == v.KIND_RELEASE:
+        eligible = {
+            name
+            for cause in causes
+            if cause.author == author and asks(cause.kind)
+            for name in cause.recipients
+        }
+        for name in candidate.recipients:
+            if name not in eligible:
+                return Refusal(
+                    v.NOTHING_TO_RELEASE,
+                    f"No cited request or question by {author} asks {name} for an answer.",
+                )
     return None
 
 
@@ -426,6 +439,36 @@ def _reception_refusal(caller: str, target: ReceptionTarget) -> Refusal | None:
     return None
 
 
+def overall_state(states: Sequence[str]) -> str:
+    """Return the least advanced state among the recipients' states."""
+    return min(states, key=_STATE_ORDER.index)
+
+
+def recipient_answer(answered: bool, released: bool) -> str:
+    if answered:
+        return v.ANSWER_ANSWERED
+    return v.ANSWER_RELEASED if released else v.ANSWER_OPEN
+
+
+def answer_state(answers: Sequence[str]) -> str:
+    if v.ANSWER_OPEN in answers:
+        return v.ANSWER_OPEN
+    return v.ANSWER_ANSWERED if v.ANSWER_ANSWERED in answers else v.ANSWER_RELEASED
+
+
+def until_reached(until: str, states: Sequence[str], answers: Sequence[str]) -> bool:
+    """Return whether every recipient has reached ``until`` (presented, received, answered)."""
+    if until == v.ANSWER_ANSWERED:
+        return v.ANSWER_OPEN not in answers
+    floor = _STATE_ORDER.index(until)
+    return all(_STATE_ORDER.index(state) >= floor for state in states)
+
+
+def asks(kind: str) -> bool:
+    """Return whether records of ``kind`` are open until answered."""
+    return kind in v.ASKING_KINDS
+
+
 # Arguments.
 
 
@@ -438,6 +481,26 @@ def parse_count(text: str, option: str, low: int, high: int) -> int | Refusal:
             f"Argument {option} must be an integer from {low} to {high}, not {text!r}.",
         )
     return int(digits)
+
+
+def parse_until(text: str) -> str | Refusal:
+    """Return the state ``await`` waits for, or refuse ``invalid_argument``."""
+    if text not in UNTIL_STATES:
+        return Refusal(
+            v.INVALID_ARGUMENT,
+            f"Argument --until must be one of {', '.join(UNTIL_STATES)}, not {text!r}.",
+        )
+    return text
+
+
+def check_until(until: str, kind: str, label: str) -> Refusal | None:
+    """Only a request or a question can be awaited until answered."""
+    if until == v.ANSWER_ANSWERED and not asks(kind):
+        return Refusal(
+            v.INVALID_ARGUMENT,
+            f"Record {label} is a {kind}; only a request or a question can be answered.",
+        )
+    return None
 
 
 def check_name_argument(name: str) -> Refusal | None:
@@ -473,7 +536,7 @@ class ReadFilters:
     def check(self) -> Refusal | None:
         if self.author is not None and not v.is_name(self.author):
             return Refusal(v.INVALID_ARGUMENT, "--author requires a participant name.")
-        if self.kind is not None and (self.kind not in v.KINDS or self.kind == v.KIND_RELEASE):
+        if self.kind is not None and self.kind not in v.KINDS:
             return Refusal(v.INVALID_ARGUMENT, "--kind requires a record kind.")
         for option, value in (("--subject-contains", self.subject_contains), ("--text", self.text)):
             if value is not None:

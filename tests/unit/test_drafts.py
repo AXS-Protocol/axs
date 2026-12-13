@@ -143,7 +143,7 @@ class Drafts(unittest.TestCase):
             self.assertEqual(reply.exit_status(), 3)
             failure = reply.document()["failure"]
             self.assertEqual(failure["code"], "draft_error")
-            self.assertEqual(failure.get("next"), f"axs read {uid}" if extra else None)
+            self.assertEqual(failure.get("next"), f"axs receipt {uid}" if extra else None)
         self.assertEqual(c.drafts("alice"), [])
         self.assertEqual(len(c.events("record.admitted")), 1)
         self.assertEqual(c.ok_as("alice", "read", uid)["record"]["id"], uid)
