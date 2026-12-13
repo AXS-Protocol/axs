@@ -139,7 +139,11 @@ class PollDeadline(unittest.TestCase):
                     patch.object(
                         self.reader,
                         "data_version",
-                        side_effect=[1, FailureError(code, "no", "error")],
+                        side_effect=[
+                            1,
+                            FailureError(code, "no", "error"),
+                            AssertionError(f"poll continued after swallowing {code}"),
+                        ],
                     ),
                     self.assertRaises(FailureError) as failure,
                 ):
