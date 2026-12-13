@@ -1,0 +1,659 @@
+"""The SQLite store of a commons: schema, connection settings, transactions and queries.
+
+Writes run in ``BEGIN IMMEDIATE`` transactions and append their journal event in the same
+transaction; reads run in plain read transactions on connections that cannot write.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from axs import vocabulary as v
+from axs.canonical import JsonObject, canonical
+from axs.journal import GENESIS_PREVIOUS, event_hash
+from axs.outcome import COMMITTED_NO, COMMITTED_UNKNOWN, FailureError, Progress
+from axs.rules import (
+    Admission,
+    AdmissionFacts,
+    Admit,
+    Candidate,
+    CauseFacts,
+    EnrollmentFacts,
+    record_id_of,
+)
+
+DATABASE = "commons.sqlite"
+SCHEMA_VERSION = 1
+APPLICATION_ID = int.from_bytes(b"AXS1", "big")
+BUSY_TIMEOUT_SECONDS = 10.0
+NOTE_BUSY_TIMEOUT_SECONDS = 1.0
+MINIMUM_SQLITE = (3, 37, 0)
+
+SCHEMA = (
+    """CREATE TABLE commons (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL
+    ) STRICT""",
+    """CREATE TABLE events (
+        position INTEGER PRIMARY KEY,
+        at_ms INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        previous TEXT NOT NULL,
+        hash TEXT NOT NULL
+    ) STRICT""",
+    """CREATE TABLE participants (
+        name TEXT PRIMARY KEY,
+        runtime TEXT NOT NULL,
+        key_sha256 TEXT NOT NULL,
+        signal_command TEXT,
+        enrolled_position INTEGER NOT NULL UNIQUE REFERENCES events (position)
+    ) STRICT""",
+    """CREATE TABLE records (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL UNIQUE,
+        author TEXT NOT NULL REFERENCES participants (name),
+        seq INTEGER NOT NULL,
+        exchange TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        bytes BLOB NOT NULL,
+        position INTEGER NOT NULL UNIQUE REFERENCES events (position),
+        admitted_at_ms INTEGER NOT NULL,
+        UNIQUE (author, seq)
+    ) STRICT""",
+    "CREATE INDEX records_by_exchange ON records (exchange, position)",
+    "CREATE INDEX records_by_author ON records (author, position)",
+    """CREATE TABLE causes (
+        record_id TEXT NOT NULL REFERENCES records (id),
+        ordinal INTEGER NOT NULL,
+        cause_id TEXT NOT NULL REFERENCES records (id),
+        PRIMARY KEY (record_id, ordinal)
+    ) STRICT, WITHOUT ROWID""",
+    "CREATE INDEX causes_by_cause ON causes (cause_id, record_id)",
+    """CREATE TABLE recipients (
+        record_id TEXT NOT NULL REFERENCES records (id),
+        recipient TEXT NOT NULL REFERENCES participants (name),
+        author TEXT NOT NULL,
+        record_position INTEGER NOT NULL,
+        asking INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        presented_position INTEGER REFERENCES events (position),
+        presented_at_ms INTEGER,
+        received_position INTEGER REFERENCES events (position),
+        received_at_ms INTEGER,
+        answered_position INTEGER REFERENCES events (position),
+        PRIMARY KEY (record_id, recipient)
+    ) STRICT, WITHOUT ROWID""",
+    "CREATE INDEX recipients_by_state ON recipients (recipient, state, record_position)",
+    "CREATE INDEX recipients_by_position ON recipients (recipient, record_position)",
+    """CREATE INDEX receptions_by_recipient ON recipients (recipient, received_position)
+        WHERE received_position IS NOT NULL""",
+    """CREATE INDEX owed_by_recipient ON recipients (recipient, record_position)
+        WHERE asking = 1 AND answered_position IS NULL""",
+    """CREATE INDEX owed_to_author ON recipients (author, record_position, recipient)
+        WHERE asking = 1 AND answered_position IS NULL""",
+    """CREATE TABLE artifacts (
+        sha256 TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        stored_by TEXT NOT NULL REFERENCES participants (name),
+        position INTEGER NOT NULL UNIQUE REFERENCES events (position),
+        stored_at_ms INTEGER NOT NULL
+    ) STRICT""",
+    """CREATE TABLE signals (
+        nonce TEXT PRIMARY KEY,
+        target TEXT NOT NULL REFERENCES participants (name),
+        sender TEXT NOT NULL REFERENCES participants (name),
+        intended_position INTEGER NOT NULL UNIQUE REFERENCES events (position),
+        intended_at_ms INTEGER NOT NULL,
+        outcome TEXT,
+        outcome_position INTEGER UNIQUE REFERENCES events (position)
+    ) STRICT""",
+    "CREATE INDEX signals_by_target ON signals (target, intended_position)",
+    """CREATE TABLE refusals (
+        id INTEGER PRIMARY KEY,
+        at_ms INTEGER NOT NULL,
+        participant TEXT,
+        command TEXT NOT NULL,
+        code TEXT NOT NULL,
+        detail TEXT NOT NULL
+    ) STRICT""",
+    "CREATE INDEX refusals_by_time ON refusals (at_ms)",
+)
+
+_RECORD_COLUMNS = "id, label, author, exchange, kind, fingerprint, bytes, position, admitted_at_ms"
+_SELECT_RECORD_BY_ID = f"SELECT {_RECORD_COLUMNS} FROM records WHERE id = ?"  # noqa: S608
+_SELECT_RECORD_BY_LABEL = f"SELECT {_RECORD_COLUMNS} FROM records WHERE label = ?"  # noqa: S608
+_SELECT_RECORDS_AFTER = (
+    f"SELECT {_RECORD_COLUMNS} FROM records "  # noqa: S608
+    "WHERE position > ? ORDER BY position LIMIT ?"
+)
+_SELECT_EXCHANGE_AFTER = (
+    f"SELECT {_RECORD_COLUMNS} FROM records "  # noqa: S608
+    "WHERE exchange = ? AND position > ? ORDER BY position LIMIT ?"
+)
+_SELECT_MINE_AFTER = (
+    f"SELECT {_RECORD_COLUMNS} FROM records WHERE position IN ("  # noqa: S608
+    " SELECT position FROM (SELECT position FROM records"
+    "  WHERE author = :name AND position > :since ORDER BY position LIMIT :count)"
+    " UNION"
+    " SELECT position FROM (SELECT record_position AS position FROM recipients"
+    "  WHERE recipient = :name AND record_position > :since"
+    "  ORDER BY record_position LIMIT :count)"
+    ") ORDER BY position LIMIT :count"
+)
+
+
+def sqlite_supported() -> bool:
+    """Return whether the linked SQLite has STRICT tables (3.37 or later)."""
+    return sqlite3.sqlite_version_info >= MINIMUM_SQLITE
+
+
+@dataclass(frozen=True)
+class RecordRow:
+    """An admitted record as stored, with its label, position and time."""
+
+    id: str
+    label: str
+    author: str
+    exchange: str
+    kind: str
+    fingerprint: str
+    data: bytes
+    position: int
+    at_ms: int
+
+
+@dataclass(frozen=True)
+class ParticipantRow:
+    """An enrolled participant: its name and runtime."""
+
+    name: str
+    runtime: str
+
+
+def _int(value: object) -> int:
+    """Return a stored integer."""
+    assert isinstance(value, int), "the column holds an integer"
+    return value
+
+
+def _optional_int(value: object) -> int | None:
+    """Return a stored integer or NULL."""
+    return None if value is None else _int(value)
+
+
+def _str(value: object) -> str:
+    """Return a stored text."""
+    assert isinstance(value, str), "the column holds text"
+    return value
+
+
+def _bytes(value: object) -> bytes:
+    """Return a stored blob."""
+    assert isinstance(value, bytes), "the column holds a blob"
+    return value
+
+
+def _record_row(row: tuple[object, ...]) -> RecordRow:
+    """Build a RecordRow from the columns of _RECORD_COLUMNS."""
+    return RecordRow(
+        id=_str(row[0]),
+        label=_str(row[1]),
+        author=_str(row[2]),
+        exchange=_str(row[3]),
+        kind=_str(row[4]),
+        fingerprint=_str(row[5]),
+        data=_bytes(row[6]),
+        position=_int(row[7]),
+        at_ms=_int(row[8]),
+    )
+
+
+def _is_busy(error: sqlite3.Error) -> bool:
+    """Return whether SQLite reported the store locked by another connection."""
+    code = getattr(error, "sqlite_errorcode", None)
+    return isinstance(code, int) and code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def storage_failure(error: sqlite3.Error, committed: str) -> FailureError:
+    """Map a SQLite error to failure ``storage_busy`` or ``storage_error``."""
+    if _is_busy(error):
+        return FailureError(
+            v.STORAGE_BUSY,
+            committed,
+            f"The store stayed locked for more than {BUSY_TIMEOUT_SECONDS:g} seconds.",
+        )
+    return FailureError(v.STORAGE_ERROR, committed, f"The store reported an error: {error}.")
+
+
+def connect(
+    folder: str,
+    *,
+    writable: bool,
+    create: bool = False,
+    timeout: float = BUSY_TIMEOUT_SECONDS,
+) -> sqlite3.Connection:
+    """Open the store of the commons in ``folder`` with the settings AXS requires.
+
+    A writable connection uses the rollback journal with full synchronisation; any other
+    connection is query-only. Raises failure ``commons_unavailable`` when it cannot be opened.
+    """
+    path = Path(folder, DATABASE).absolute()
+    mode = "rwc" if create else "rw"
+    try:
+        conn = sqlite3.connect(
+            f"{path.as_uri()}?mode={mode}",
+            uri=True,
+            timeout=timeout,
+            isolation_level=None,
+        )
+    except sqlite3.Error as error:
+        raise FailureError(
+            v.COMMONS_UNAVAILABLE, COMMITTED_NO, f"The store {path} cannot be opened: {error}."
+        ) from error
+    try:
+        if not create:
+            _check_identity(conn, path)
+        _configure(conn, writable=writable)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _configure(conn: sqlite3.Connection, *, writable: bool) -> None:
+    """Apply the connection settings of section 3.2."""
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        if writable:
+            mode = conn.execute("PRAGMA journal_mode = DELETE").fetchone()
+            conn.execute("PRAGMA synchronous = FULL")
+            conn.execute("PRAGMA fullfsync = ON")
+            if mode is None or str(mode[0]).lower() != "delete":
+                raise FailureError(
+                    v.UNSUPPORTED_PLATFORM,
+                    COMMITTED_NO,
+                    "The store cannot use the rollback journal.",
+                )
+        else:
+            conn.execute("PRAGMA query_only = ON")
+    except sqlite3.Error as error:
+        if _is_busy(error):
+            raise storage_failure(error, COMMITTED_NO) from error
+        raise FailureError(
+            v.COMMONS_UNAVAILABLE, COMMITTED_NO, f"The store cannot be used: {error}."
+        ) from error
+
+
+def _check_identity(conn: sqlite3.Connection, path: Path) -> None:
+    """Refuse a database that is not an AXS 1 store of this schema version."""
+    try:
+        application = conn.execute("PRAGMA application_id").fetchone()
+        version = conn.execute("PRAGMA user_version").fetchone()
+    except sqlite3.DatabaseError as error:
+        if isinstance(error, sqlite3.OperationalError) and _is_busy(error):
+            raise storage_failure(error, COMMITTED_NO) from error
+        raise FailureError(
+            v.COMMONS_UNAVAILABLE, COMMITTED_NO, f"The store {path} is not a database: {error}."
+        ) from error
+    if application != (APPLICATION_ID,) or version != (SCHEMA_VERSION,):
+        raise FailureError(
+            v.COMMONS_UNAVAILABLE,
+            COMMITTED_NO,
+            f"The store {path} is not an AXS 1 store of schema version {SCHEMA_VERSION}.",
+        )
+
+
+def create(folder: str, commons_id: str, name: str, at_ms: int) -> None:
+    """Create the store of a new commons: schema, identity and the first journal event."""
+    conn = connect(folder, writable=True, create=True)
+    store = Store(conn, Progress())
+    try:
+        with store.writing():
+            conn.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            for statement in SCHEMA:
+                conn.execute(statement)
+            conn.execute(
+                "INSERT INTO commons (singleton, id, name, created_at_ms) VALUES (1, ?, ?, ?)",
+                (commons_id, name, at_ms),
+            )
+            payload: JsonObject = {"id": commons_id, "name": name, "axs": v.PROTOCOL}
+            store.append_event(v.EVENT_COMMONS_CREATED, payload, at_ms)
+    finally:
+        store.close()
+
+
+def note_refusal(
+    folder: str, at_ms: int, participant: str | None, command: str, code: str, detail: str
+) -> None:
+    """Keep one refusal beside the journal, dropping all but the latest 4,096."""
+    conn = connect(folder, writable=True, timeout=NOTE_BUSY_TIMEOUT_SECONDS)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "INSERT INTO refusals (at_ms, participant, command, code, detail) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (at_ms, participant, command, code, detail),
+        )
+        conn.execute(
+            "DELETE FROM refusals WHERE id <= (SELECT max(id) FROM refusals) - ?",
+            (v.REFUSALS_KEPT,),
+        )
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+
+
+class Transaction:
+    """An open write transaction that commits once."""
+
+    def __init__(self, conn: sqlite3.Connection, progress: Progress) -> None:
+        """Wrap an open ``BEGIN IMMEDIATE`` transaction."""
+        self._conn = conn
+        self._progress = progress
+        self.committed = False
+
+    def commit(self) -> None:
+        """Commit; a lock timeout leaves nothing committed, any other error leaves it unknown."""
+        self._progress.commit_attempted = True
+        try:
+            self._conn.execute("COMMIT")
+        except sqlite3.Error as error:
+            if _is_busy(error):
+                _rollback(self._conn)
+                raise storage_failure(error, COMMITTED_NO) from error
+            raise storage_failure(error, COMMITTED_UNKNOWN) from error
+        self.committed = True
+
+
+def _rollback(conn: sqlite3.Connection) -> None:
+    """Roll back the open transaction, if any."""
+    with contextlib.suppress(sqlite3.Error):
+        conn.execute("ROLLBACK")
+
+
+class Store:
+    """One open connection to a commons store, with its transactions and queries."""
+
+    def __init__(self, conn: sqlite3.Connection, progress: Progress) -> None:
+        """Wrap an open connection; ``progress`` learns when a commit is attempted."""
+        self.conn = conn
+        self.progress = progress
+
+    @classmethod
+    def open(cls, folder: str, progress: Progress, *, writable: bool) -> Store:
+        """Open the store of the commons in ``folder``."""
+        return cls(connect(folder, writable=writable), progress)
+
+    def close(self) -> None:
+        """Close the connection."""
+        self.conn.close()
+
+    @contextlib.contextmanager
+    def reading(self) -> Iterator[None]:
+        """Run the block in one read transaction: every query sees one journal position."""
+        try:
+            self.conn.execute("BEGIN")
+        except sqlite3.Error as error:
+            raise storage_failure(error, COMMITTED_NO) from error
+        try:
+            yield
+        except sqlite3.Error as error:
+            raise storage_failure(error, COMMITTED_NO) from error
+        finally:
+            _rollback(self.conn)
+
+    @contextlib.contextmanager
+    def writing(self) -> Iterator[Transaction]:
+        """Run the block in one ``BEGIN IMMEDIATE`` transaction, committed at its end.
+
+        Any exception rolls the transaction back unless it already committed.
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.Error as error:
+            raise storage_failure(error, COMMITTED_NO) from error
+        transaction = Transaction(self.conn, self.progress)
+        try:
+            yield transaction
+            if not transaction.committed:
+                transaction.commit()
+        except sqlite3.Error as error:
+            if transaction.committed:
+                raise storage_failure(error, COMMITTED_UNKNOWN) from error
+            _rollback(self.conn)
+            raise storage_failure(error, COMMITTED_NO) from error
+        except BaseException:
+            if not transaction.committed:
+                _rollback(self.conn)
+            raise
+
+    # Rows.
+
+    def _one(self, sql: str, params: tuple[object, ...]) -> tuple[object, ...] | None:
+        """Return the first row of a query, or None."""
+        row: tuple[object, ...] | None = self.conn.execute(sql, params).fetchone()
+        return row
+
+    def _rows(
+        self, sql: str, params: tuple[object, ...] | dict[str, object]
+    ) -> Iterator[tuple[object, ...]]:
+        """Yield the rows of a query."""
+        yield from self.conn.execute(sql, params)
+
+    def _value(self, sql: str, params: tuple[object, ...]) -> object:
+        """Return the first column of the first row of a query, or None."""
+        row = self._one(sql, params)
+        return None if row is None else row[0]
+
+    # Journal.
+
+    def head(self) -> tuple[int, str]:
+        """Return the position and hash of the latest event."""
+        row = self._one("SELECT position, hash FROM events ORDER BY position DESC LIMIT 1", ())
+        if row is None:
+            return 0, GENESIS_PREVIOUS
+        return _int(row[0]), _str(row[1])
+
+    def append_event(self, event_type: str, payload: JsonObject, at_ms: int) -> int:
+        """Append one event after the current head and return its position."""
+        position, previous = self.head()
+        position += 1
+        digest = event_hash(position, at_ms, event_type, payload, previous)
+        self.conn.execute(
+            "INSERT INTO events (position, at_ms, type, payload, previous, hash) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (position, at_ms, event_type, canonical(payload).decode("utf-8"), previous, digest),
+        )
+        return position
+
+    # Commons and participants.
+
+    def commons_identity(self) -> tuple[str, str]:
+        """Return the commons id and name."""
+        row = self._one("SELECT id, name FROM commons WHERE singleton = 1", ())
+        if row is None:
+            raise FailureError(v.COMMONS_UNAVAILABLE, COMMITTED_NO, "The store names no commons.")
+        return _str(row[0]), _str(row[1])
+
+    def enrollment_facts(self, name: str) -> EnrollmentFacts:
+        """Return the commons id and the stored key digest of ``name``."""
+        commons_id, _ = self.commons_identity()
+        key = self._value("SELECT key_sha256 FROM participants WHERE name = ?", (name,))
+        return EnrollmentFacts(commons_id, None if key is None else _str(key))
+
+    def is_enrolled(self, name: str) -> bool:
+        """Return whether ``name`` is enrolled."""
+        return self._one("SELECT 1 FROM participants WHERE name = ?", (name,)) is not None
+
+    def participants(self) -> list[ParticipantRow]:
+        """Return every enrolled participant, by name."""
+        rows = self._rows("SELECT name, runtime FROM participants ORDER BY name", ())
+        return [ParticipantRow(_str(row[0]), _str(row[1])) for row in rows]
+
+    def enroll(self, name: str, runtime: str, key_sha256: str, at_ms: int) -> None:
+        """Enroll a participant and journal it."""
+        payload: JsonObject = {"name": name, "runtime": runtime, "signals": False}
+        position = self.append_event(v.EVENT_PARTICIPANT_ENROLLED, payload, at_ms)
+        self.conn.execute(
+            "INSERT INTO participants "
+            "(name, runtime, key_sha256, signal_command, enrolled_position) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (name, runtime, key_sha256, None, position),
+        )
+
+    # Records.
+
+    def record(self, reference: str) -> RecordRow | None:
+        """Return the record a RECORD argument names (an id, else a label), or None."""
+        record_id = record_id_of(reference)
+        if record_id is not None:
+            row = self._one(_SELECT_RECORD_BY_ID, (record_id,))
+        else:
+            row = self._one(_SELECT_RECORD_BY_LABEL, (reference,))
+        return None if row is None else _record_row(row)
+
+    def recipient_names(self, record_id: str) -> tuple[str, ...]:
+        """Return the recipients of a record in ascending order."""
+        rows = self._rows(
+            "SELECT recipient FROM recipients WHERE record_id = ? ORDER BY recipient", (record_id,)
+        )
+        return tuple(_str(row[0]) for row in rows)
+
+    def citing_labels(self, record_id: str, kind: str, author: str) -> list[str]:
+        """Return the labels, in admission order, of ``author``'s records of ``kind`` citing one."""
+        rows = self._rows(
+            "SELECT r.label FROM causes AS c JOIN records AS r ON r.id = c.record_id "
+            "WHERE c.cause_id = ? AND r.kind = ? AND r.author = ? ORDER BY r.position",
+            (record_id, kind, author),
+        )
+        return [_str(row[0]) for row in rows]
+
+    def records_after(self, since: int, count: int) -> Iterator[RecordRow]:
+        """Return records admitted after a journal position, in admission order."""
+        return map(_record_row, self._rows(_SELECT_RECORDS_AFTER, (since, count)))
+
+    def records_of_exchange(self, exchange: str, since: int, count: int) -> Iterator[RecordRow]:
+        """Return the records of an exchange admitted after a position, in admission order."""
+        rows = self._rows(_SELECT_EXCHANGE_AFTER, (exchange, since, count))
+        return map(_record_row, rows)
+
+    def records_of(self, name: str, since: int, count: int) -> Iterator[RecordRow]:
+        """Return records written by or sent to ``name`` after a position, in admission order."""
+        rows = self._rows(_SELECT_MINE_AFTER, {"name": name, "since": since, "count": count})
+        return map(_record_row, rows)
+
+    def record_count(self) -> int:
+        """Return the number of admitted records."""
+        return _int(self._value("SELECT count(*) FROM records", ()))
+
+    # Admission.
+
+    def admission_facts(self, candidate: Candidate, caller: str) -> AdmissionFacts:
+        """Gather every fact the admission rules need for ``candidate``."""
+        recipients = candidate.recipients[: v.RECIPIENTS_MAX]
+        causes: dict[str, CauseFacts] = {}
+        for reference in candidate.causes[: v.CAUSES_MAX]:
+            cause = self._cause_facts(reference)
+            if cause is not None:
+                causes[reference] = cause
+        return AdmissionFacts(
+            caller=caller,
+            existing=self.admission(candidate.id),
+            enrolled_recipients=frozenset(name for name in recipients if self.is_enrolled(name)),
+            causes=causes,
+        )
+
+    def _cause_facts(self, reference: str) -> CauseFacts | None:
+        """Return what the rules need about one cause, or None if it is not admitted."""
+        row = self.record(reference)
+        if row is None:
+            return None
+        return CauseFacts(
+            id=row.id,
+            label=row.label,
+            exchange=row.exchange,
+            kind=row.kind,
+            author=row.author,
+            recipients=self.recipient_names(row.id),
+        )
+
+    def admission(self, record_id: str) -> Admission | None:
+        """Return the admission of a record id, or None."""
+        row = self._one(_SELECT_RECORD_BY_ID, (record_id,))
+        if row is None:
+            return None
+        found = _record_row(row)
+        return Admission(found.id, found.label, found.fingerprint, found.position, found.at_ms)
+
+    def admit(self, decision: Admit, at_ms: int) -> Admission:
+        """Admit a record: label it, store its bytes, journal it, and address it."""
+        record = decision.record
+        seq = _optional_int(
+            self._value("SELECT max(seq) FROM records WHERE author = ?", (record.author,))
+        )
+        seq = (seq or 0) + 1
+        label = f"{record.author}-{seq}"
+        payload: JsonObject = {
+            "id": record.id,
+            "label": label,
+            "fingerprint": decision.fingerprint,
+            "author": record.author,
+            "recipients": list(record.recipients),
+            "exchange": record.exchange,
+            "kind": record.kind,
+            "causes": list(record.causes),
+            "refs": [ref.to_json() for ref in record.refs],
+        }
+        position = self.append_event(v.EVENT_RECORD_ADMITTED, payload, at_ms)
+        self.conn.execute(
+            "INSERT INTO records (id, label, author, seq, exchange, kind, fingerprint, bytes, "
+            "position, admitted_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                record.id,
+                label,
+                record.author,
+                seq,
+                record.exchange,
+                record.kind,
+                decision.fingerprint,
+                decision.data,
+                position,
+                at_ms,
+            ),
+        )
+        self.conn.executemany(
+            "INSERT INTO causes (record_id, ordinal, cause_id) VALUES (?, ?, ?)",
+            [(record.id, ordinal, cause) for ordinal, cause in enumerate(record.causes)],
+        )
+        self.conn.executemany(
+            "INSERT INTO recipients (record_id, recipient, author, record_position, asking, state) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    record.id,
+                    name,
+                    record.author,
+                    position,
+                    int(record.kind in v.ASKING_KINDS),
+                    v.STATE_ADMITTED,
+                )
+                for name in record.recipients
+            ],
+        )
+        if record.kind == v.KIND_RESULT:
+            self.conn.executemany(
+                "UPDATE recipients SET answered_position = ? WHERE record_id = ? AND recipient = ? "
+                "AND answered_position IS NULL AND EXISTS "
+                "(SELECT 1 FROM records WHERE id = recipients.record_id AND kind IN (?, ?))",
+                [(position, cause, record.author, *v.ASKING_KINDS) for cause in record.causes],
+            )
+        return Admission(record.id, label, decision.fingerprint, position, at_ms)
