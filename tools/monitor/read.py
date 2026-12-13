@@ -38,6 +38,7 @@ EXITS = {"ok": {0, 1}, "refusal": {2}, "usage": {64}}
 LOST = 74
 BY_EXIT = {0: "success", 1: "not_yet", 2: "refusal:?", 3: "failure:?", 4: "unknown:?", 64: "usage"}
 PRESENTING = frozenset({"worklist", "receive"})
+LISTED = {"worklist": "items", "receive": "received", "drafts": "drafts"}
 CUED = {"queued": 2, "failed": 2, "skipped": 0, "not_sent": 0}
 SENT = ("queued", "failed")
 READING = frozenset({"whoami", "worklist", "watch", "read", "pending"})
@@ -294,6 +295,8 @@ def classify(found: Observation) -> None:
     if raw_body(found):
         found.outcome, notes = "success", list[str]()
     else:
+        if found.reply is not None and malformed(found.command, found.reply):
+            found.reply = None
         found.outcome, notes = ending(found.reply, found.exit)
     found.notes += notes
     reply = found.reply
@@ -307,6 +310,12 @@ def classify(found: Observation) -> None:
             found.notes.append("signal_unknown")
     if found.stderr_lines:
         found.notes.append("stderr")
+
+
+def malformed(command: str | None, reply: dict[str, Any]) -> bool:
+    """Whether a successful reply lacks the list its command's checks read."""
+    key = LISTED.get(command or "")
+    return reply.get("ok") is True and key is not None and not isinstance(reply.get(key), list)
 
 
 def record_ids(reply: dict[str, Any]) -> list[str]:

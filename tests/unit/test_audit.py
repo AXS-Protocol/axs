@@ -14,6 +14,7 @@ from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import Any, ClassVar
+from unittest.mock import patch
 
 from axs import audit, cli, store
 from axs.journal import event_hash
@@ -331,6 +332,99 @@ class Plants(unittest.TestCase):
     def test_answer_removed(self) -> None:
         self.assert_plant_caught(
             lambda: self.execute(("UPDATE recipients SET answered_position = NULL", ()))
+        )
+
+    def test_ref_size_is_not_a_boolean(self):
+        enrollment = os.path.join(self.folder, "enrollments", "alice.json")
+        Path(self.folder, "work", "alice", "outgoing", "byte").write_bytes(b"x")
+        ref = _ok("artifact", "put", "byte", "--enrollment", enrollment)["ref"]
+        record = _ok(
+            "submit",
+            "--to",
+            "bob",
+            "--kind",
+            "note",
+            "--body",
+            "x",
+            "--ref",
+            ref,
+            "--enrollment",
+            enrollment,
+        )["record"]
+
+        def plant():
+            stored = json.loads(
+                self.one("SELECT bytes FROM records WHERE id = ?", (record["id"]))[0]
+            )
+            stored["refs"][0]["size"] = True
+            data = json.dumps(stored, sort_keys=True, separators=(",", ":")).encode()
+            fingerprint = hashlib.sha256(data).hexdigest()
+            self.execute(
+                (
+                    "UPDATE records SET bytes=?, fingerprint=? WHERE id=?",
+                    (data, fingerprint, record["id"]),
+                )
+            )
+            self.rehash(record["position"], "fingerprint", fingerprint)
+
+        failure = self.assert_plant_caught(plant)
+        self.assertIn("refs", failure["detail"])
+
+    def test_linked_artifacts_directory(self):
+        def plant():
+            folder = Path(self.folder, "artifacts")
+            folder.symlink_to(
+                folder.rename(folder.with_name("elsewhere")), target_is_directory=True
+            )
+
+        failure = self.assert_plant_caught(plant, "--artifacts")
+        self.assertEqual(failure["position"], self.event_position("artifact.stored"))
+
+    def test_boolean_identity(self):
+        def plant():
+            path = Path(self.folder, "commons.json")
+            obj = json.loads(path.read_bytes())
+            obj["axs"] = True
+            path.write_text(json.dumps(obj))
+
+        self.assertEqual(self.assert_plant_caught(plant)["position"], 1)
+
+    def test_linked_identity(self):
+        def plant():
+            path = Path(self.folder, "commons.json")
+            path.symlink_to(path.rename(path.with_name("elsewhere")))
+
+        self.assertEqual(self.assert_plant_caught(plant)["position"], 1)
+
+    def test_unhashable_event(self):
+        failure = self.assert_plant_caught(
+            lambda: self.execute(("UPDATE events SET at_ms = ? WHERE position = 1", (2**53,)))
+        )
+        self.assertEqual(failure["position"], 1)
+
+    def test_artifact_io_error(self):
+        with patch.object(audit.os, "read", side_effect=OSError("read failed")):
+            status, reply = self.audit("--artifacts")
+        self.assertEqual(status, 3)
+        self.assertEqual(reply["failure"]["code"], "audit_failed")
+        self.assertEqual(reply["failure"]["position"], self.event_position("artifact.stored"))
+
+    def test_artifact_too_long_is_not_hashed(self):
+        path = Path(self.folder, "artifacts", self.digest)
+        path.chmod(0o600)
+        with path.open("ab") as out:
+            out.write(b"x")
+        with patch.object(audit.os, "read", side_effect=AssertionError("unexpected read")):
+            status, reply = self.audit("--artifacts")
+        self.assertEqual(status, 3)
+        self.assertEqual(reply["failure"]["position"], self.event_position("artifact.stored"))
+
+    def test_earliest_projection_defect(self):
+        self.execute(("UPDATE records SET label = label || 'x'", ()))
+        status, reply = self.audit()
+        self.assertEqual(status, 3)
+        self.assertEqual(
+            reply["failure"]["position"], self.one("SELECT min(position) FROM records")[0]
         )
 
     def test_artifact_size_changed(self) -> None:

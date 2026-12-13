@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,7 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="audit_line", description=__doc__)
     parser.add_argument("reply", type=Path)
     parser.add_argument("status", type=int)
-    parser.add_argument("--log", type=Path, required=True)
+    log = parser.add_mutually_exclusive_group(required=True)
+    log.add_argument("--log", type=Path)
+    log.add_argument("--log-fd", type=int)
     args = parser.parse_args(argv)
     at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
@@ -55,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         reply = None
     reply = reply if isinstance(reply, dict) else None
-    with args.log.open("a+", encoding="utf-8") as out:
+    with (
+        args.log.open("a+", encoding="utf-8")
+        if args.log_fd is None
+        else os.fdopen(args.log_fd, "a+", encoding="utf-8")
+    ) as out:
         fcntl.flock(out, fcntl.LOCK_EX)
         out.seek(0)
         entry, problem = record(reply, args.status, previous(out.read()), at)
