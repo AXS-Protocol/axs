@@ -7,9 +7,9 @@ Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the s
 - `axs receipt`, `axs await` and `axs watch` (section 6.1), and `axs status` (section 6.2).
 - The `release` kind: an author releases its recipients from its own request or question (section 4.3).
 - Signals: `axs set-signal`, `axs enroll --signal-command` and `axs signal`, and a cue at admission to each recipient that has a signal command (section 8). Signals only speed up discovery: nothing guarantees a cue for every record, so every participant also keeps `axs watch` running or checks its worklist at each start and at regular times.
-- `whoami` and `status` report the records a `--to @all` left a participant out of, in `skipped`, with a position to read them from (section 6).
-- The store's version 2, which keeps the admission cues and the rows beside the journal (section 9). The first command that appends an event moves a version-1 store to version 2 in place; reads and refusals do not. An older build refuses the moved store: back up the commons, and upgrade every client that shares it before any of them appends an event.
-- Known issue: a resubmit of a kept `@all` draft keeps no record of whom it left out (section 6.1); a participant left out finds such a record with `read --since 0 --all`.
+- `whoami` and `status` report in `skipped`, as a hint, how many `--to @all` records left a participant out since its latest read, with a position to read them from (section 6).
+- The store's version 2, which keeps the admission cues and the rows beside the journal (section 9). The first command that appends an event moves a version-1 store to version 2 in place; reads and refusals do not. An older build refuses the moved store: stop every client that shares the commons, back it up, and upgrade every client before any of them appends an event.
+- Known issue: only a submit that creates and admits a fresh `@all` draft keeps whom it left out; a resubmit or a repeated submit with the same ID keeps none (section 6.1). A participant left out finds such a record with `read --since 0 --all`, following `next` with `--all` while `more` is true.
 
 ## 0.2.0
 
