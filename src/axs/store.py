@@ -524,6 +524,16 @@ class Store:
             row = self._one(_SELECT_RECORD_BY_LABEL, (reference,))
         return None if row is None else _record_row(row)
 
+    def still_owed(self, record_id: str, author: str) -> list[str]:
+        rows = self._rows(
+            "SELECT r.label FROM causes AS c JOIN records AS r ON r.id = c.cause_id "
+            "JOIN recipients AS p ON p.record_id = r.id WHERE c.record_id = ? "
+            "AND p.recipient = ? AND p.asking = 1 AND p.answered_position IS NULL "
+            "ORDER BY r.position",
+            (record_id, author),
+        )
+        return [_str(row[0]) for row in rows]
+
     def recipient_names(self, record_id: str) -> tuple[str, ...]:
         """Return the recipients of a record in ascending order."""
         rows = self._rows(
