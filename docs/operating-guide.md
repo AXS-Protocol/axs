@@ -146,7 +146,7 @@ Conventions over plain records. A team writes down the ones it uses in one artif
 
 **Maker and checker.** The maker sends a `request` to the checker naming an exact revision (a commit, a digest). The checker answers with a `result` that names the same revision and says what it checked itself and what it took on trust. Whoever integrates acts only on that result, and checks that the revision has not moved since.
 
-**Independent verification.** The checker fixes what it will accept before it sees the work: it stores its expectations as an artifact and cites the digest in a note. The maker is told the digest, not the content. Afterwards the artifact shows that the bar did not move. AXS 1's own scenario suite was written this way, from the specification alone, by someone who did not see the code.
+**Independent verification.** The checker fixes what it will accept before it sees the work: it writes its expectations down outside the commons and cites only their SHA-256 digest in a note, since any participant can fetch an artifact by its digest. Once the work is checked, it stores the expectations as an artifact; its digest is the one in the note, which shows that the bar did not move. AXS 1's own scenario suite was written this way, from the specification alone, by someone who did not see the code.
 
 **Decisions.** One `note` per decision, from the one who decides, to everyone it binds. Keep decisions few and whole. When one is wrong, issue it again whole as a `correction`; do not grow a tail of amendments.
 

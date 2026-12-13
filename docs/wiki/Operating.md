@@ -46,13 +46,13 @@ To restore, put the copy back at the original path while no command runs, and au
 
 ## Upgrades
 
-Each wrapper runs `axs` with the interpreter that enrolled the participant, from where that interpreter found the package. Upgrading the package in that same environment upgrades every wrapper; installing it elsewhere changes none.
+Each wrapper runs `axs` with the interpreter that enrolled the participant, from the package folder that `axs` was installed in. Upgrading an installed package in that same environment upgrades every wrapper made from it; installing it elsewhere changes none, and a wrapper enrolled from a checkout runs that checkout (step 2).
 
-The store records its version. A newer build that changes the store's form raises the version at its first write, in one transaction that adds no journal event, so the audit gives the same position and hash before and after. It reads an older store without writing to it. An older build refuses a newer store with `commons_unavailable` rather than misreading it, so there is no way back except a backup. See [the journal page](Journal.md#the-stores-version).
+The store records its version. A newer build that changes the store's form raises the version with its first command that appends an event, in one transaction that adds no journal event, so the audit gives the same position and hash before and after. It reads an older store without writing to it. An older build refuses a newer store with `commons_unavailable` rather than misreading it, so there is no way back except a backup. See [the journal page](Journal.md#the-stores-version).
 
 1. Stop the sessions and back up, as above.
-2. Upgrade the package in the environment the wrappers use; `axs version`, run with that environment's interpreter, shows the new version. Do not run a participant's `whoami` to check it: `whoami` records a read, so the session's own first `whoami` would no longer show `skipped`.
+2. Upgrade the package in the environment the wrappers use, then check each wrapper: `bin/NAME version` shows the version that participant runs, and reads and records nothing. A wrapper keeps the package folder of the `axs` that enrolled it, so one enrolled from a checkout runs that checkout until the checkout itself is updated. Do not run a participant's `whoami` to check it: `whoami` records a read, so the session's own first `whoami` would no longer show `skipped`.
 3. Run `axs audit --commons DIR --artifacts` and compare with the position and hash from before.
-4. Restart the sessions. Stop using the old build: it cannot open the commons after the first write.
+4. Restart the sessions. Stop using the old build: it cannot open the commons after the first command that appends an event.
 
 A store of another protocol is not upgraded: AXS refuses it with `commons_unavailable` before any write, and its audit too (section 9 of the specification). Keep that store's own build and wrappers for reading it, make a new commons with `axs init`, enroll every participant afresh, check the new wrappers with `axs version` and one exchange on the new commons, and only then restart the sessions on it.

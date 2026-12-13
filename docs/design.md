@@ -86,7 +86,7 @@ Command-line arguments come from a language model and are treated as untrusted. 
 | `signals` | nonce, target, sender, intent and outcome | yes |
 | `refusals` | the latest 4,096 refusals | no; beside the journal |
 
-Every table is `STRICT`. Every lookup a command makes has an index, and a unit test reads the query plans and refuses a table scan; the worklist query is bounded by the 256 unreceived records a participant may have. Nothing has a lifetime limit, and no command loads a table into memory.
+Every table is `STRICT`. A unit test reads the query plans of six lookups that grow with the commons and refuses a table scan: a record by id and by label, the records after a position, an exchange after a position, a participant's own records after a position, and the worklist; the worklist query is bounded by the 256 unreceived records a participant may have. Nothing has a lifetime limit, and no command loads a table into memory.
 
 ## 7. Why it is shaped this way
 
