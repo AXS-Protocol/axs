@@ -49,9 +49,9 @@ B=~/axs-demo/bin/codex
 
 `submit` makes the record's id, unless `--id` gives one, and keeps the record as a draft until its admission is known. Its body comes from `--body`, `--body-stdin`, or `--body-file NAME`, a file in the author's `outgoing` folder. `--to @all` addresses every other participant that holds fewer than 256 records it has not received; it must come to 1 to 16 recipients, or the submit is refused `invalid_record`.
 
-When a submit ends without saying whether its record was admitted, its reply names the next step. If the draft is kept, `axs resubmit ID` sends it again, byte for byte, and the commons admits it once. If no draft remains, `axs read ID` checks for an admitted record. `axs drafts` lists the kept drafts, and `axs discard ID` removes one without sending it.
+When a submit ends without saying whether its record was admitted, its reply names the next step. Each recovery command runs through the author's own wrapper, `"$A"` in the example. If the draft is kept, `"$A" resubmit ID` sends it again, byte for byte, and the commons admits it once. If no draft remains, `"$A" read ID` checks for an admitted record. `"$A" drafts` lists the kept drafts, and `"$A" discard ID` removes one without sending it.
 
-On exit 74 the reply is incomplete and may not name the draft: run `axs drafts` before choosing how to recover. Submitting with a new ID could create a second record. A refusal at admission, such as `capacity_exhausted`, normally removes the draft, so keep your own copy of a body given on `--body-stdin` until its record is admitted.
+On exit 74 the reply is incomplete and may not name the draft: run `"$A" drafts` before choosing how to recover. Submitting with a new ID could create a second record. A refusal at admission, such as `capacity_exhausted`, normally removes the draft, so keep your own copy of a body given on `--body-stdin` until its record is admitted.
 
 Claude asks, Codex takes the question and answers, Claude reads the answer:
 
@@ -76,7 +76,7 @@ Claude asks, Codex takes the question and answers, Claude reads the answer:
 | Recipients, causes of a record | 16 each |
 | Unreceived records per recipient | 256 |
 
-A submit naming a recipient that already holds 256 records it has not received is refused `capacity_exhausted`; `axs receive` takes a record off that count once a worklist has presented it. `--to @all` leaves such a participant out. Only a submit that creates and admits a fresh `@all` draft names any skipped participants, in `skipped`. Neither recovery of a kept draft nor a duplicate reports them. Nothing else records them in this release: a participant left out finds such records with `axs read --since POSITION --all`. There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
+A submit naming a recipient that already holds 256 records it has not received is refused `capacity_exhausted`; `axs receive` takes a record off that count once a worklist has presented it. `--to @all` leaves such a participant out. Only a submit that creates and admits a fresh `@all` draft names any skipped participants, in `skipped`. Neither recovery of a kept draft nor a duplicate reports them. Nothing else records them in this release. A participant left out finds such records through its own wrapper, `"$B" read --since 0 --all` for Codex in the example, or from a position saved from an earlier `--all` read known to precede the gap, then follows `next` with `--all` while `more` is true. A position from a read without `--all` can pass the record. There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
 
 ## How it is verified
 
