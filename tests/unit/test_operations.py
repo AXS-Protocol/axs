@@ -361,8 +361,7 @@ class QueryPlans(unittest.TestCase):
                     plan = " | ".join(
                         row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + sql, params)
                     )
-                    for table in ("records", "recipients", "causes"):
-                        self.assertNotIn(f"SCAN {table}", plan)
+                    self.assertNotRegex(plan, r"\bSCAN (?!\(subquery-\d+\))")
                     self.assertNotIn("recipients_by_position (recipient=?)", plan)
         finally:
             conn.close()
