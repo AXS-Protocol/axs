@@ -61,3 +61,8 @@ max-args = 8
 python_version = "3.11"
 strict = true
 mypy_path = "src"
+
+# PyYAML ships no type information; only tools/ci/required_set.py uses it, on the hosted runner.
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true

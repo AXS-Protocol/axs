@@ -1,0 +1,21 @@
+{
+  "required": [
+    "hygiene",
+    "package",
+    "tests (linux, 3.11)",
+    "tests (linux, 3.12)",
+    "tests (linux, 3.13)",
+    "tests (linux, 3.14)"
+  ],
+  "main_push": [
+    "tests (macos, 3.11)",
+    "tests (macos, 3.14)"
+  ],
+  "reserved": [
+    "judge",
+    "lint",
+    "model",
+    "simulation",
+    "sweeps"
+  ]
+}
