@@ -42,6 +42,12 @@ def names(count: int) -> tuple[str, ...]:
 class Form(unittest.TestCase):
     """form_problem names the first member at fault, at every limit."""
 
+    def test_ref_size_must_be_a_canonical_nonnegative_integer(self) -> None:
+        self.assert_valid(record(refs=(Ref(DIGEST, 2**53 - 1),)))
+        for size in (True, False, 2**53):
+            with self.subTest(size=size):
+                self.assertIsNotNone(form_problem(record(refs=(Ref(DIGEST, size),))))
+
     def assert_valid(self, value: Record) -> None:
         self.assertIsNone(form_problem(value))
         self.assertEqual(record_from_bytes(value.canonical_bytes()), value)
