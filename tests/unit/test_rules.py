@@ -20,6 +20,7 @@ from axs.rules import (
     Claim,
     Duplicate,
     EnrollmentFacts,
+    ReceptionTarget,
 )
 
 ID = "0b1e2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
@@ -232,6 +233,29 @@ class Order(unittest.TestCase):
             with self.subTest(expected=expected):
                 faults = [fault for _, fault in FAULTS[start:]]
                 self.assertEqual(code_of(self.decide(faults)), expected)
+
+
+class Reception(unittest.TestCase):
+    """receive: all or none, in argument order, one item per record."""
+
+    def test_refusals_and_order(self) -> None:
+        unknown = ReceptionTarget("x-9", None, None, None)
+        stranger = ReceptionTarget("b-1", "id1", "b-1", None)
+        unseen = ReceptionTarget("b-2", "id2", "b-2", v.STATE_ADMITTED)
+        seen = ReceptionTarget("b-3", "id3", "b-3", v.STATE_PRESENTED)
+        held = ReceptionTarget("b-4", "id4", "b-4", v.STATE_RECEIVED)
+        self.assertEqual(
+            code_of(rules.decide_reception("me", [seen, unknown, stranger])), v.UNKNOWN_RECORD
+        )
+        self.assertEqual(
+            code_of(rules.decide_reception("me", [seen, stranger, unknown])), v.NOT_A_RECIPIENT
+        )
+        self.assertEqual(code_of(rules.decide_reception("me", [unseen, seen])), v.NOT_PRESENTED)
+        decided = rules.decide_reception("me", [held, seen, held])
+        assert isinstance(decided, tuple)
+        self.assertEqual(
+            [(item.id, item.duplicate) for item in decided], [("id4", True), ("id3", False)]
+        )
 
 
 class Arguments(unittest.TestCase):

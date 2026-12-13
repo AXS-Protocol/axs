@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from axs import vocabulary as v
@@ -330,6 +330,65 @@ def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
             v.NOTHING_TO_CORRECT,
             f"A correction must cite an earlier record by {author}; "
             f"no cause of record {candidate.id} is one.",
+        )
+    return None
+
+
+@dataclass(frozen=True)
+class ReceptionTarget:
+    """One RECORD argument of receive: what it names and the caller's state for it.
+
+    ``record_id`` None: no such record. ``state`` None: the caller is not a recipient.
+    """
+
+    reference: str
+    record_id: str | None
+    label: str | None
+    state: str | None
+
+
+@dataclass(frozen=True)
+class Received:
+    """One record of a receive reply."""
+
+    id: str
+    label: str
+    duplicate: bool
+
+
+def decide_reception(
+    caller: str, targets: Sequence[ReceptionTarget]
+) -> tuple[Received, ...] | Refusal:
+    """All or none: every record is known, addressed to the caller and presented to it.
+
+    Returns one item per distinct record, in the order first named.
+    """
+    for target in targets:
+        refusal = _reception_refusal(caller, target)
+        if refusal is not None:
+            return refusal
+    items: dict[str, Received] = {}
+    for target in targets:
+        assert target.record_id is not None
+        assert target.label is not None
+        if target.record_id not in items:
+            duplicate = target.state == v.STATE_RECEIVED
+            items[target.record_id] = Received(target.record_id, target.label, duplicate)
+    return tuple(items.values())
+
+
+def _reception_refusal(caller: str, target: ReceptionTarget) -> Refusal | None:
+    """Return why the caller cannot receive one record, or None."""
+    if target.record_id is None:
+        return Refusal(
+            v.UNKNOWN_RECORD, f"No admitted record has the id or label {target.reference}."
+        )
+    if target.state is None:
+        return Refusal(v.NOT_A_RECIPIENT, f"{caller} is not a recipient of record {target.label}.")
+    if target.state == v.STATE_ADMITTED:
+        return Refusal(
+            v.NOT_PRESENTED,
+            f"Record {target.label} has not been presented to {caller}; read the worklist first.",
         )
     return None
 

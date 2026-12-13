@@ -198,7 +198,7 @@ def _touch_last_read(ctx: Context, name: str) -> None:
 
 @_operation("whoami")
 def whoami(ctx: Context) -> Success:
-    """Who the caller is, and who else is enrolled."""
+    """Who the caller is, who else is enrolled, and what waits for it."""
     with _store(ctx, writable=False) as opened, opened.reading():
         name = _verify(opened, ctx)
         commons_id, commons_name = opened.commons_identity()
@@ -206,6 +206,9 @@ def whoami(ctx: Context) -> Success:
             "participant": name,
             "commons": {"id": commons_id, "name": commons_name},
             "others": [row.name for row in opened.participants() if row.name != name],
+            "worklist": opened.unreceived_count(name),
+            "owed_by_me": opened.owed_by_count(name),
+            "owed_to_me": opened.owed_to_count(name),
         }
     reply["folders"] = {
         "outgoing": enrollment.own_folder(ctx.folder, name, enrollment.OUTGOING),
@@ -280,6 +283,21 @@ def _admitted(
     return Success(reply)
 
 
+@_operation("worklist")
+def worklist(ctx: Context, limit_text: str | None) -> Success:
+    """Return the oldest unreceived records and record their first presentation."""
+    with _store(ctx, writable=True) as opened:
+        with opened.reading():
+            name = _verify(opened, ctx)
+            limit = _limit(limit_text, v.WORKLIST_DEFAULT, v.WORKLIST_MAX)
+            items = _worklist_page(opened, name, limit)
+            reply = None if _fresh(items) else _worklist_reply(opened, name, items, {})
+        if reply is None:
+            reply = _present(ctx, opened, name, limit)
+    _touch_last_read(ctx, name)
+    return Success(reply)
+
+
 def _body_size(record: JsonObject) -> int:
     body = record["body"]
     if not isinstance(body, str):
@@ -292,6 +310,59 @@ def _limit(text: str | None, default: int, maximum: int) -> int:
     if text is None:
         return default
     return _value(rules.parse_count(text, "--limit", 1, maximum))
+
+
+def _worklist_page(opened: Store, name: str, limit: int) -> list[tuple[store.WorkItem, JsonObject]]:
+    """Bound the page before deciding which records to present."""
+    items: list[tuple[store.WorkItem, JsonObject]] = []
+    remaining = v.REPLY_BODY_BYTES
+    for item in opened.worklist(name, limit):
+        record = _record_json(item.record)
+        remaining -= _body_size(record)
+        if remaining < 0 and items:
+            break
+        items.append((item, record))
+        if remaining <= 0:
+            break
+    return items
+
+
+def _fresh(items: list[tuple[store.WorkItem, JsonObject]]) -> list[str]:
+    """Return the ids of the items never presented to the caller."""
+    return [item.record.id for item, _ in items if item.state == v.STATE_ADMITTED]
+
+
+def _present(ctx: Context, opened: Store, name: str, limit: int) -> JsonObject:
+    """Read the worklist again in a write transaction and record the first presentations."""
+    with opened.writing():
+        _verify(opened, ctx)
+        items = _worklist_page(opened, name, limit)
+        fresh = _fresh(items)
+        at_ms = ctx.clock()
+        if fresh:
+            opened.present(name, fresh, at_ms)
+        return _worklist_reply(opened, name, items, dict.fromkeys(fresh, at_ms))
+
+
+def _worklist_reply(
+    opened: Store, name: str, items: list[tuple[store.WorkItem, JsonObject]], fresh: dict[str, int]
+) -> JsonObject:
+    """Build the worklist reply; ``fresh`` gives the time of each first presentation."""
+    listed: list[JsonValue] = []
+    for item, record in items:
+        row = item.record
+        presented = fresh.get(row.id, item.presented_at_ms)
+        listed.append(
+            {
+                "record": record,
+                "label": row.label,
+                "position": row.position,
+                "admitted_at_ms": row.at_ms,
+                "presented_at_ms": presented,
+                "corrected_by": _corrected_by(opened, row),
+            }
+        )
+    return {"items": listed, "remaining": opened.unreceived_count(name) - len(items)}
 
 
 def _record_json(row: RecordRow) -> JsonObject:
@@ -312,6 +383,32 @@ def _record_json(row: RecordRow) -> JsonObject:
 def _corrected_by(opened: Store, row: RecordRow) -> list[JsonValue]:
     """Labels, in admission order, of corrections by the record's author that cite it."""
     return [*opened.citing_labels(row.id, v.KIND_CORRECTION, row.author)]
+
+
+@_operation("receive")
+def receive(ctx: Context, references: tuple[str, ...]) -> Success:
+    """State that the caller holds each named record; all or none."""
+    with _store(ctx, writable=True) as opened, opened.writing():
+        name = _verify(opened, ctx)
+        targets = [_reception_target(opened, reference, name) for reference in references]
+        decided = rules.decide_reception(name, targets)
+        if isinstance(decided, Refusal):
+            _refuse(decided)
+        fresh = [item.id for item in decided if not item.duplicate]
+        if fresh:
+            opened.receive(name, fresh, ctx.clock())
+    received: list[JsonValue] = [
+        {"id": item.id, "label": item.label, "duplicate": item.duplicate} for item in decided
+    ]
+    return Success({"received": received})
+
+
+def _reception_target(opened: Store, reference: str, name: str) -> rules.ReceptionTarget:
+    """Gather what ``receive`` needs to know about one argument."""
+    row = opened.record(reference)
+    if row is None:
+        return rules.ReceptionTarget(reference, None, None, None)
+    return rules.ReceptionTarget(reference, row.id, row.label, opened.recipient_state(row.id, name))
 
 
 def _found(opened: Store, reference: str) -> RecordRow:
@@ -417,6 +514,35 @@ def _listing(
 def _exchange(opened: Store, reference: str) -> str:
     """Return the exchange of the record an ``--exchange`` argument names."""
     return _found(opened, reference).exchange
+
+
+@_operation("pending")
+def pending(ctx: Context) -> Success:
+    """What the caller owes and what it is owed."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        name = _verify(opened, ctx)
+        owed_by: list[JsonValue] = [
+            {
+                "id": row.id,
+                "label": row.label,
+                "kind": row.kind,
+                "author": row.author,
+                "admitted_at_ms": row.at_ms,
+            }
+            for row in opened.owed_by(name)
+        ]
+        owed_to: list[JsonValue] = [
+            {
+                "id": ask.record.id,
+                "label": ask.record.label,
+                "kind": ask.record.kind,
+                "waiting_on": list(ask.waiting_on),
+                "admitted_at_ms": ask.record.at_ms,
+            }
+            for ask in opened.owed_to(name)
+        ]
+    _touch_last_read(ctx, name)
+    return Success({"owed_by_me": owed_by, "owed_to_me": owed_to})
 
 
 def init(
