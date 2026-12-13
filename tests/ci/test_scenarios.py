@@ -48,3 +48,7 @@ class ScenarioRunner(unittest.TestCase):
 
     def test_worker_lost(self) -> None:
         self.assertNotEqual(self.run_suite("pass", "import os; os._exit(0)"), 0)
+
+    def test_a_skipped_scenario_fails_the_run(self) -> None:
+        self.assertNotEqual(self.run_suite("pass", "self.skipTest('unavailable')"), 0)
+        self.assertIn("1 skipped", self.summary.read_text())
