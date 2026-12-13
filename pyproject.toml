@@ -27,6 +27,9 @@ Documentation = "https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md"
 Issues = "https://github.com/AXS-Protocol/axs/issues"
 Repository = "https://github.com/AXS-Protocol/axs"
 
+[project.scripts]
+axs = "axs.cli:main"
+
 [tool.setuptools]
 package-dir = { "" = "src" }
 packages = ["axs"]
