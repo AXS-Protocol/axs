@@ -31,6 +31,7 @@ SKIP_DIRS = {
     ".mypy_cache",
     ".ruff_cache",
     "build",
+    "axs_protocol.egg-info",
     "dist",
 }
 
