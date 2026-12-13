@@ -1,0 +1,67 @@
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and check distributions
+    if: github.repository == 'AXS-Protocol/axs' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Verify the release tag
+        run: |
+          python -I -B - <<'PY'
+          import os, tomllib
+          from pathlib import Path
+          project = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]
+          if project["name"] != "axs-protocol" or os.environ["GITHUB_REF"] != "refs/tags/v" + project["version"]:
+              raise SystemExit("Release tag or distribution name does not match the project")
+          PY
+      - name: Install the pinned build and metadata tools
+        run: >-
+          python -I -B -m pip install --disable-pip-version-check --require-hashes
+          --only-binary=:all: --no-deps -r tools/ci/locks/build.txt -r tools/ci/locks/release.txt
+      - name: Build from source and check both distributions
+        run: |
+          python -I -B tools/ci/package_check.py build "$RUNNER_TEMP/dist"
+          python -I -B tools/ci/package_check.py check "$RUNNER_TEMP/dist"
+          python -I -B -m twine check --strict "$RUNNER_TEMP"/dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/axs-protocol
+    permissions:
+      id-token: write # Exchange the job identity with the configured trusted publisher.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

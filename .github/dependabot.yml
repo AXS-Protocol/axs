@@ -1,0 +1,22 @@
+# A Dependabot pull request is a notice: the owner re-commits the update on a branch of their own
+# and closes it (docs/engineering.md, section 5). A lock keeps --require-hashes.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /tools/ci/locks
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      ci-locks:
+        patterns: ["*"]

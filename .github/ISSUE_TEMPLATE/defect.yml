@@ -1,0 +1,41 @@
+name: Defect
+description: A command did something other than what spec/AXS-1.md says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Report vulnerabilities privately through SECURITY.md. Use a disposable commons.
+        Remove keys, transcripts, paths, session markers and record bodies from examples.
+        Never attach a commons folder.
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The exact commands, in order, from a fresh commons if you can. Include `axs version`.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the specification says
+      description: The section of spec/AXS-1.md (and the guarantee, G1 to G13, if one applies) and what it says should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: printed
+    attributes:
+      label: What was printed, with the exit status
+      description: The JSON object the command printed and its exit status (`echo $?`).
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, Python version and SQLite version.
+      placeholder: macOS 15, Python 3.13.1, SQLite 3.47.0
+    validations:
+      required: true
