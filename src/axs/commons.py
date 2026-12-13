@@ -132,7 +132,7 @@ def _note(ctx: Context, command: str, refusal: Refusal) -> None:
         store.note_refusal(
             ctx.folder, ctx.clock(), ctx.verified_name, command, refusal.code, refusal.detail
         )
-    except (FailureError, OSError, sqlite3.Error) as error:
+    except (FailureError, OSError, UnicodeEncodeError, sqlite3.Error) as error:
         _diagnose(ctx, f"the refusal could not be noted: {error}")
 
 

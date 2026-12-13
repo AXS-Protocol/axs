@@ -42,6 +42,49 @@ class Output(unittest.TestCase):
         self.assertEqual(len(text.splitlines()), 1)
         self.assertIn(b"incomplete", text)
 
+    def test_interrupted_diagnostic_preserves_stdout_status(self) -> None:
+        c = Commons(self, "reader")
+        args = ["whoami", "--enrollment", c.enrollment("reader")]
+        for stdout, expected in ((BrokenPipeError(), 74), (None, 0)):
+            with (
+                self.subTest(expected=expected),
+                mock.patch.object(enrollment, "touch_last_read", side_effect=OSError("marker")),
+                mock.patch.object(
+                    cli, "_write", side_effect=[stdout, KeyboardInterrupt()]
+                ) as write,
+            ):
+                try:
+                    status = cli.main(args)
+                except KeyboardInterrupt:
+                    self.fail("The diagnostic replaced the selected exit status")
+                self.assertEqual(status, expected)
+                self.assertEqual([call.args[0] for call in write.call_args_list], [1, 2])
+
+    def test_refusal_survives_a_failed_diagnostic_binding(self) -> None:
+        c = Commons(self, "alice")
+        before = c.head()
+        error = UnicodeEncodeError("utf-8", "\udcff", 0, 1, "surrogate")
+        with mock.patch.object(store, "note_refusal", side_effect=error):
+            c.refused_as("alice", "unknown_record", "read", "missing")
+        self.assertEqual(c.head(), before)
+
+    def test_unknown_enrollment_names_the_identity_check(self) -> None:
+        c = Commons(self)
+        commit = store.Transaction.commit
+
+        def interrupted(transaction):
+            commit(transaction)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(store.Transaction, "commit", interrupted):
+            result = c.run("enroll", "--commons", c.folder, "bob")
+        self.assertEqual(result.exit_status(), 4)
+        failure = result.document()["failure"]
+        self.assertEqual(failure["committed"], "unknown")
+        self.assertEqual(c.ok_as("bob", "whoami")["participant"], "bob")
+        self.assertIn("whoami", failure.get("next", ""))
+        self.assertIn("bob", failure["next"])
+
     def test_zero_progress_cannot_report_success(self) -> None:
         with mock.patch.object(os, "write", side_effect=[0, 1000]) as write:
             self.assertEqual(cli.main(["version"]), 74)
