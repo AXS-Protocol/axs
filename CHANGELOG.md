@@ -2,6 +2,15 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.3.0
+
+- `axs receipt`, `axs await` and `axs watch` (section 6.1), and `axs status` (section 6.2).
+- The `release` kind: an author releases its recipients from its own request or question (section 4.3).
+- Signals: `axs set-signal`, `axs enroll --signal-command` and `axs signal`, and a cue at admission to each recipient that has a signal command (section 8). Signals only speed up discovery: nothing guarantees a cue for every record, so every participant also keeps `axs watch` running or checks its worklist at each start and at regular times.
+- `whoami` and `status` report the records a `--to @all` left a participant out of, in `skipped`, with a position to read them from (section 6).
+- The store's version 2, which keeps the admission cues and the rows beside the journal (section 9). The first command that appends an event moves a version-1 store to version 2 in place; reads and refusals do not. An older build refuses the moved store: back up the commons, and upgrade every client that shares it before any of them appends an event.
+- Known issue: a resubmit of a kept `@all` draft keeps no record of whom it left out (section 6.1); a participant left out finds such a record with `read --since 0 --all`.
+
 ## 0.2.0
 
 - `axs worklist`, `axs receive` and `axs pending`, with the presented and received states (sections 5 and 6.1).
