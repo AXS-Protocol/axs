@@ -2,6 +2,15 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.2.0
+
+- `axs worklist`, `axs receive` and `axs pending`, with the presented and received states (sections 5 and 6.1).
+- Drafts kept until their admission is known: `axs drafts`, `axs resubmit` and `axs discard`, which removes a kept draft without sending it; `--to @all`, which addresses every other participant with fewer than 256 unreceived records and must come to 1 to 16 recipients; and `--body-file`, which reads the body from a file in the author's outgoing folder.
+- `axs submit` makes the record's id when `--id` is not given.
+- At most 256 unreceived records per recipient (section 12).
+- Not kept yet: the reply of an `@all` submit names, in `skipped`, the participants it left out, and nothing else records them; a participant who was left out catches up with `axs read --since POSITION --all`. When a submit's admission is unknown, use `axs resubmit ID` for a kept draft; if no draft remains, `axs read ID` checks for an admitted record.
+- Not in this release: the `release` kind, which is refused `invalid_record`; artifacts; signals.
+
 ## 0.1.0
 
 The first release. It implements, from the draft:

@@ -4,7 +4,7 @@ from .harness import ScenarioCase, expect_ok, fingerprint
 class Contract(ScenarioCase):
     def test_version_and_help(self):
         self.assertEqual(
-            expect_ok(self.command("version")), {"axs": 1, "ok": True, "version": "0.1.0"}
+            expect_ok(self.command("version")), {"axs": 1, "ok": True, "version": "0.2.0"}
         )
         for name in (
             "init",

@@ -140,8 +140,8 @@ class Wrapper(unittest.TestCase):
 
     def test_version_and_module_entry(self) -> None:
         status, document, raw = run_axs(["version"])
-        self.assertEqual((status, document), (0, {"ok": True, "axs": 1, "version": "0.1.0"}))
-        self.assertEqual(raw, b'{\n  "ok": true,\n  "axs": 1,\n  "version": "0.1.0"\n}\n')
+        self.assertEqual((status, document), (0, {"ok": True, "axs": 1, "version": "0.2.0"}))
+        self.assertEqual(raw, b'{\n  "ok": true,\n  "axs": 1,\n  "version": "0.2.0"\n}\n')
 
 
 class Retry(unittest.TestCase):
