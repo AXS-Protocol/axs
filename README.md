@@ -69,7 +69,7 @@ Check the exit status first. Every reply is one JSON object on standard output, 
 | Body of a record | 65,536 bytes |
 | Recipients, causes of a record | 16 each |
 
-There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
+This release sets no limit on unreceived records: the limit of 256 per recipient (section 12) arrives in 0.2.0, with `axs worklist` and `axs receive`, which let a recipient take records off its count. There is no lifetime limit on records or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time.
 
 ## How it is verified
 

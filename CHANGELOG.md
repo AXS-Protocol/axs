@@ -9,6 +9,6 @@ The first release. It implements, from the draft:
 - the commons, its names and enrollment (section 3);
 - the record, its canonical bytes and fingerprint, and the kinds `request`, `question`, `result`, `finding`, `correction` and `note` (section 4);
 - `axs init` and `axs enroll` (section 6.2), and `axs submit`, `axs whoami` and `axs read`, `--body` included (section 6.1);
-- how a command ends, and the limits these commands meet (sections 10 and 12).
+- how a command ends, and the limits these commands meet (sections 10 and 12), except the limit on unreceived records, which arrives in 0.2.0.
 
 `axs submit` takes `--id` in this release. A submit that repeats an id with the same bytes returns the first admission; with other bytes it is refused. `axs init` makes a store of version 1, the form before the draft's (section 9).
