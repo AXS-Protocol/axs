@@ -73,7 +73,6 @@ class ImportClosure(unittest.TestCase):
         root = Path(self.scratch.name)
         self.package = root / "src" / "axs"
         shutil.copytree(REPO / "src" / "axs", self.package)
-        (self.package / "signal.py").touch()
         shutil.copy(REPO / "pyproject.toml", root / "pyproject.toml")
 
     def tearDown(self) -> None:
@@ -351,12 +350,18 @@ class ImportClosure(unittest.TestCase):
         self.assertIn("imports 'importlib', a module not on the allowed list", out)
         self.assertIn("imports 'subprocess', a module not on the allowed list", out)
 
-    def test_subprocess_is_refused_even_in_a_new_module(self) -> None:
-        (self.package / "signal.py").write_text("import subprocess\n", "utf-8")
+    def test_baseline_subprocess_is_allowed_in_signal_alone(self) -> None:
+        signal = self.package / "signal.py"
+        signal.write_text(signal.read_text("utf-8") + "\nimport subprocess\n", "utf-8")
+        status, out = self.check()
+        self.assertEqual(status, 0, out)
+        self.plant("import subprocess")
         status, out = self.check()
         self.assertEqual(status, 1, out)
-        self.assertIn("axs/signal.py", out)
-        self.assertIn("imports 'subprocess', a module not on the allowed list", out)
+        found = [line for line in out.splitlines() if line.startswith("axs/")]
+        self.assertEqual(len(found), 1, out)
+        self.assertIn("axs/rules.py", found[0])
+        self.assertIn("imports 'subprocess', a module not on the allowed list", found[0])
 
     def test_plant_subprocess_taken_from_signal_fails(self) -> None:
         outside = "uses 'subprocess' outside the module it is allowed in"

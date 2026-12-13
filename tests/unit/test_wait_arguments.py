@@ -19,16 +19,20 @@ class WaitArguments(unittest.TestCase):
         c = Commons(self, "alice", "bob")
         rid = c.submit("alice", "bob")["id"]
         options = [] if text is None else ["--seconds", text]
-        command = ["await", rid, "--until", "received"]
-        with (
-            patch.object(commons, "time") as clock,
-            patch.object(commons, "_poll", return_value=({}, False)) as poll,
+        for name, command in (
+            ("alice", ["await", rid, "--until", "received"]),
+            ("bob", ["watch"]),
         ):
-            clock.monotonic.return_value = 1000
-            ending = c.as_("alice", *command, *options)
-            self.assertEqual(ending.exit_status(), 1, ending.document())
-            poll.assert_called_once()
-            self.assertEqual(poll.call_args.args[1], 1000 + seconds)
+            with (
+                self.subTest(command=command[0]),
+                patch.object(commons, "time") as clock,
+                patch.object(commons, "_poll", return_value=({}, False)) as poll,
+            ):
+                clock.monotonic.return_value = 1000
+                ending = c.as_(name, *command, *options)
+                self.assertEqual(ending.exit_status(), 1, ending.document())
+                poll.assert_called_once()
+                self.assertEqual(poll.call_args.args[1], 1000 + seconds)
 
 
 class PollDeadline(unittest.TestCase):

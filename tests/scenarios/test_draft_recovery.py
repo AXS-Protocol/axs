@@ -176,6 +176,11 @@ class Capacity(ScenarioCase):
         self.assertEqual(expect_ok(self.call(self.a, "drafts"))["drafts"], [])
         result = expect_ok(self.send(self.a, "@all"))
         self.assertEqual((result["recipients"], result["skipped"]), (["cara"], ["bob"]))
+        missed = {"records": 1, "since": result["record"]["position"] - 1}
+        status = expect_ok(self.command("status", "--commons", self.folder))
+        self.assertEqual(status["participants"]["bob"]["skipped"], missed)
+        self.assertEqual(expect_ok(self.call(self.b, "whoami"))["skipped"], missed)
+        self.assertNotIn("skipped", expect_ok(self.call(self.b, "whoami")))
         self.assertEqual(
             expect_ok(self.call(cara, "worklist"))["items"][0]["label"], result["record"]["label"]
         )

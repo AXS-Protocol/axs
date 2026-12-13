@@ -15,7 +15,7 @@ STANDARD = frozenset(
     | {"shutil", "signal", "sqlite3", "stat", "sys", "tempfile", "time", "typing", "uuid"}
 )
 SIGNAL = f"{PACKAGE}/signal.py"
-ALSO: dict[str, frozenset[str]] = {}
+ALSO = {SIGNAL: frozenset({"subprocess"})}
 SIGNAL_NAMES = frozenset({"run"})
 DYNAMIC = {"__import__", "import_module"}
 REFLECTION = frozenset(
@@ -31,7 +31,7 @@ RUNS = frozenset(
 )
 EXTENSIONS = frozenset({"enable_load_extension", "load_extension"})
 DEBUGGERS = frozenset({"breakpoint", "breakpointhook"})
-CONFINED = frozenset({"subprocess"})
+CONFINED = frozenset().union(*ALSO.values())
 RESOURCES = frozenset({"as_file", "files"})
 
 

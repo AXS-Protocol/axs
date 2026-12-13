@@ -36,21 +36,21 @@ class StoreIdentity(unittest.TestCase):
     def test_identity_and_layout(self) -> None:
         with closing(sqlite3.connect(self.db)) as conn:
             self.assertEqual(conn.execute("PRAGMA application_id").fetchone(), (0x41585331,))
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone(), (1,))
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone(), (2,))
             tables = {
                 r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")
             }
             self.assertTrue(
                 {"commons", "participants", "records", "events", "recipients"} <= tables
             )
-            self.assertFalse({"markers", "skips"} & tables)
+            self.assertTrue({"markers", "skips"} <= tables)
 
     def test_unknown_format_refused_before_reconfiguration(self) -> None:
-        for pragma in ["PRAGMA application_id=1", "PRAGMA user_version=2"]:
+        for pragma in ["PRAGMA application_id=1", "PRAGMA user_version=3"]:
             with self.subTest(pragma=pragma):
                 with closing(sqlite3.connect(self.db)) as db:
                     db.execute("PRAGMA application_id=0x41585331")
-                    db.execute("PRAGMA user_version=1")
+                    db.execute("PRAGMA user_version=2")
                     db.execute(pragma)
                     self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
                 before = self.db.read_bytes()
@@ -61,16 +61,44 @@ class StoreIdentity(unittest.TestCase):
                     self.assertEqual(refused.exception.failure.committed, "no")
                 self.assertEqual(before, self.db.read_bytes())
 
+    def test_upgrade_is_atomic_with_the_first_write(self) -> None:
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.executescript("DROP TABLE markers; DROP TABLE skips; PRAGMA user_version=1;")
+        with closing(store.Store.open(self.folder, Progress(), writable=False)) as reader:
+            start = reader.head()
+            self.assertEqual(list(reader.marker_history()), [])
+            self.assertEqual(list(reader.skip_history()), [])
+            self.assertEqual(reader.conn.execute("PRAGMA user_version").fetchone(), (1,))
+
+        def deny_markers(action, table, column, database, trigger):
+            if action == sqlite3.SQLITE_CREATE_TABLE and table == "markers":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        with closing(store.Store.open(self.folder, Progress(), writable=True)) as opened:
+            opened.conn.set_authorizer(deny_markers)
+            with self.assertRaises(FailureError), opened.writing():
+                opened.enroll("alice", "cli", "digest", None, 2)
+            opened.conn.set_authorizer(None)
+            self.assertEqual(opened.head(), start)
+            self.assertEqual(opened.conn.execute("PRAGMA user_version").fetchone(), (1,))
+            tables = {row[0] for row in opened.conn.execute("SELECT name FROM sqlite_schema")}
+            self.assertFalse({"markers", "skips"} & tables)
+            with opened.writing():
+                opened.enroll("alice", "cli", "digest", None, 2)
+            self.assertEqual(opened.head()[0], start[0] + 1)
+            self.assertEqual(opened.conn.execute("PRAGMA user_version").fetchone(), (2,))
+
     def test_enrollment_and_event_rollback_together(self) -> None:
         with closing(store.Store.open(self.folder, Progress(), writable=True)) as opened:
             start = opened.head()
             with self.assertRaises(InterruptedError), opened.writing():
-                opened.enroll("alice", "cli", "digest", 2)
+                opened.enroll("alice", "cli", "digest", None, 2)
                 raise InterruptedError
             self.assertEqual(start, opened.head())
             self.assertFalse(opened.is_enrolled("alice"))
             with opened.writing():
-                opened.enroll("alice", "cli", "digest", 2)
+                opened.enroll("alice", "cli", "digest", None, 2)
             self.assertTrue(opened.is_enrolled("alice"))
             self.assertEqual(opened.head()[0], start[0] + 1)
 

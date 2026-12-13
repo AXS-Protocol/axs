@@ -156,27 +156,34 @@ def _publication_failure(error: BaseException, publication: Publication) -> Fail
 
 def _finish_failure(failure: Failure, args: argparse.Namespace, progress: Progress) -> Failure:
     """Give the recovery step for the last known state of this command."""
-    command = args.command_name
     if failure.next is not None:
         return failure
     if progress.draft_id is not None:
         return dataclasses.replace(failure, next=f"axs resubmit {progress.draft_id}")
     if progress.admitted_id is not None:
         return dataclasses.replace(failure, next=f"axs read {progress.admitted_id}")
-    if command == "enroll" and failure.committed == COMMITTED_UNKNOWN:
-        return dataclasses.replace(
-            failure,
-            next=(
-                f"Run bin/{args.name} whoami in the same commons. "
-                f"If it confirms {args.name}, enrollment succeeded. "
-                "Retry the same enroll only if it reports not_enrolled."
-            ),
-        )
     if failure.committed == COMMITTED_UNKNOWN:
-        return dataclasses.replace(
-            failure, next=f"axs status, then axs {command} again if it did not take effect"
-        )
+        return dataclasses.replace(failure, next=_unknown_next(args))
     return failure
+
+
+def _unknown_next(args: argparse.Namespace) -> str:
+    command = args.command_name
+    if command == "enroll":
+        return (
+            f"Run bin/{args.name} whoami in the same commons. "
+            f"If it confirms {args.name}, enrollment succeeded. "
+            "Retry the same enroll only if it reports not_enrolled."
+        )
+    if command == "signal":
+        return (
+            "Check the commons with axs status. "
+            "It shows totals, not the outcome of this attempt. "
+            "Read the receipt of the record the signal was about with axs receipt RECORD. "
+            "Do not repeat this signal: what waits is in the worklist "
+            "whether or not a signal arrives."
+        )
+    return f"axs status, then axs {command} again if it did not take effect"
 
 
 def _output(ending: Ending) -> bytes:
@@ -305,6 +312,11 @@ def _await(args: argparse.Namespace, progress: Progress) -> Ending:
     return commons.await_state(ctx, str(args.record), str(args.until), args.seconds)
 
 
+def _watch(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs watch``."""
+    return commons.watch(_participant(args, progress), args.seconds)
+
+
 def _read(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs read`` in its three forms."""
     _check_read_form(args)
@@ -357,6 +369,12 @@ def _pending(args: argparse.Namespace, progress: Progress) -> Ending:
     return commons.pending(_participant(args, progress))
 
 
+def _signal(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs signal NAME``."""
+    ctx = _participant(args, progress)
+    return commons.send_signal(ctx, str(args.name), float(v.SIGNAL_TIMEOUT_SECONDS))
+
+
 def _init(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs init --commons DIR --name NAME``."""
     return commons.init(str(args.commons), str(args.name), progress=progress)
@@ -366,7 +384,12 @@ def _enroll(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs enroll --commons DIR NAME``."""
     ctx = _operator(args, progress)
     runtime = v.RUNTIME_UNSPECIFIED if args.runtime is None else str(args.runtime)
-    return commons.enroll(ctx, str(args.name), runtime)
+    return commons.enroll(ctx, str(args.name), runtime, args.signal_command)
+
+
+def _set_signal(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs set-signal --commons DIR NAME``."""
+    return commons.set_signal(_operator(args, progress), str(args.name), args.signal_command)
 
 
 # The parser.
@@ -399,10 +422,13 @@ def _parser() -> _Parser:
     command("receive", _receive).add_argument("records", nargs="+", metavar="RECORD")
     command("receipt", _receipt).add_argument("record", metavar="RECORD")
     _add_await(command("await", _await))
+    command("watch", _watch).add_argument("--seconds", action=_Once, metavar="N")
     _add_read(command("read", _read))
     command("pending", _pending)
+    command("signal", _signal).add_argument("name", metavar="NAME")
     _add_init(command("init", _init, participant=False))
     _add_enroll(command("enroll", _enroll, participant=False))
+    _add_set_signal(command("set-signal", _set_signal, participant=False))
     _add_commons(command("status", _status), required=False)
     return parser
 
@@ -457,3 +483,13 @@ def _add_enroll(parser: _Parser) -> None:
     _add_commons(parser, required=True)
     parser.add_argument("name", metavar="NAME")
     parser.add_argument("--runtime", action=_Once, metavar="TEXT")
+    parser.add_argument("--signal-command", action=_Once, metavar="JSON_ARRAY")
+
+
+def _add_set_signal(parser: _Parser) -> None:
+    """Add the arguments of ``set-signal``."""
+    _add_commons(parser, required=True)
+    parser.add_argument("name", metavar="NAME")
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--signal-command", action=_Once, metavar="JSON_ARRAY")
+    choice.add_argument("--none", action="store_true")

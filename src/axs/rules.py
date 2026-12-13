@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from axs import vocabulary as v
+from axs.canonical import CanonicalError, parse
 from axs.outcome import Refusal
 from axs.record import (
     Record,
@@ -31,7 +32,12 @@ from axs.record import (
 
 _DECIMAL = re.compile(r"[0-9]{1,18}")
 _STATE_ORDER = (v.STATE_ADMITTED, v.STATE_PRESENTED, v.STATE_RECEIVED)
+SIGNAL_CLEANUP_SECONDS = 0.05
 UNTIL_STATES = (v.STATE_PRESENTED, v.STATE_RECEIVED, v.ANSWER_ANSWERED)
+
+
+def valid_marker(marker: str) -> bool:
+    return re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", marker) is not None
 
 
 def record_id_of(reference: str) -> str | None:
@@ -572,6 +578,24 @@ def check_file_name(name: str) -> Refusal | None:
     return None
 
 
+def parse_signal_command(text: str) -> tuple[str, ...] | Refusal:
+    """Return a signal command: a JSON array of 1 to 16 strings without NUL."""
+    refusal = Refusal(
+        v.INVALID_ARGUMENT,
+        f"Argument --signal-command must be a JSON array of 1 to {v.SIGNAL_COMMAND_MAX} "
+        "strings without NUL.",
+    )
+    try:
+        value = parse(text.encode("utf-8"))
+    except (CanonicalError, UnicodeEncodeError):
+        return refusal
+    if not isinstance(value, list) or not 1 <= len(value) <= v.SIGNAL_COMMAND_MAX:
+        return refusal
+    if not all(isinstance(item, str) and "\x00" not in item for item in value):
+        return refusal
+    return tuple(str(item) for item in value)
+
+
 def decide_enroll(name: str, taken: bool) -> Refusal | None:
     """A new name is valid and was never enrolled."""
     refusal = check_name_argument(name)
@@ -590,3 +614,46 @@ def check_participant(name: str, enrolled: bool) -> Refusal | None:
     if not enrolled:
         return Refusal(v.UNKNOWN_PARTICIPANT, f"No participant named {name!r} is enrolled.")
     return None
+
+
+@dataclass(frozen=True)
+class SignalFacts:
+    """Whether the target is enrolled, has a signal command, and when it was last signalled."""
+
+    enrolled: bool
+    has_command: bool
+    last_intended_at_ms: int | None
+
+
+def cue_outstanding(last_intent: int | None, last_read: int | None) -> bool:
+    return last_intent is not None and (last_read is None or last_intent > last_read)
+
+
+def decide_signal(target: str, facts: SignalFacts, now_ms: int) -> Refusal | None:
+    """The target is enrolled, has a signal command, and was not signalled within a minute."""
+    refusal = check_participant(target, facts.enrolled)
+    if refusal is not None:
+        return refusal
+    if not facts.has_command:
+        return Refusal(v.SIGNAL_UNSUPPORTED, f"Participant {target} has no signal command.")
+    interval_ms = v.SIGNAL_INTERVAL_SECONDS * 1000
+    last = facts.last_intended_at_ms
+    if last is not None and now_ms - last < interval_ms:
+        return Refusal(
+            v.SIGNAL_TOO_SOON,
+            f"Participant {target} was signalled {max(now_ms - last, 0)} ms ago; "
+            f"signals to one participant are at least {v.SIGNAL_INTERVAL_SECONDS} seconds apart.",
+        )
+    return None
+
+
+def signal_text(nonce: str) -> str:
+    """Return the fixed signal text for ``nonce``."""
+    return f"{v.SIGNAL_TEXT_PREFIX}{nonce}"
+
+
+def signal_outcome(returncode: int | None) -> str:
+    """Classify a signal command: status 0 queued, another status failed, None unknown."""
+    if returncode is None:
+        return v.OUTCOME_UNKNOWN
+    return v.OUTCOME_QUEUED if returncode == 0 else v.OUTCOME_FAILED
