@@ -66,6 +66,8 @@ class ImportBoundaries(unittest.TestCase):
     """The pure modules import no I/O."""
 
     def test_reader_sees_imports(self) -> None:
+        self.assertIn("sqlite3", imports_of("store"))
+        self.assertIn("rules", imports_of("store"))
         self.assertIn("canonical", imports_of("record"))
 
     def test_pure_modules_import_no_io(self) -> None:
