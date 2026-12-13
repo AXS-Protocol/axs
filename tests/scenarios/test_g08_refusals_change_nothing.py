@@ -9,7 +9,7 @@ class Contract(ScenarioCase):
             ({"to": "bob,eve"}, "unknown_recipient"),
             ({"uid": uid, "body": "changed"}, "id_conflict"),
             ({"causes": [uid, new_id()]}, "unknown_cause"),
-            ({"kind": "release", "causes": [uid]}, "invalid_record"),
+            ({"kind": "release", "causes": [uid]}, "nothing_to_release"),
         ]:
             expect_refusal(self.send(self.a, **options), code)
             self.assertEqual(self.snapshot(), before)

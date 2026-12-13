@@ -494,3 +494,13 @@ def touch_last_read(commons: str, name: str) -> None:
             os.utime(fd)
         finally:
             os.close(fd)
+
+
+def last_read_ms(commons: str, name: str) -> int | None:
+    """Return the time of ``work/<name>/last-read`` in milliseconds, or None if absent."""
+    try:
+        with folder(commons, WORK, name) as folder_fd:
+            status = os.stat(LAST_READ, dir_fd=folder_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    return status.st_mtime_ns // 1_000_000

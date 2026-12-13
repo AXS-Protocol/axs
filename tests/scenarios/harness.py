@@ -139,7 +139,7 @@ class Reply:
         """Section 10: the exit status and the form of the object agree."""
         status = self.status
         endings = [m for m in ("refusal", "failure", "usage") if m in self.obj]
-        if status == 0:
+        if status in (0, 1):
             self._check_success(endings)
         elif status == 2:
             self._check_refusal(endings)
@@ -157,6 +157,9 @@ class Reply:
             self._fail(f'exit status {status} needs "ok": true (section 10)')
         if endings:
             self._fail(f"a success object carries {endings} (section 10)")
+
+        if status == 1 and obj.get("satisfied") is not False:
+            self._fail('exit status 1 needs "satisfied": false (section 10)')
 
     def _check_refusal(self, endings):
         refusal = self.obj.get("refusal")
