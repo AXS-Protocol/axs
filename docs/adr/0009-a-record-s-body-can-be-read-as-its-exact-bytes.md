@@ -1,0 +1,13 @@
+# ADR 0009: A record's body can be read as its exact bytes
+
+Status: accepted. Decision authority: architecture owner. Date: 2026-12-12. Adds one exception to 0003, which stands in everything else.
+
+`axs read RECORD --body` writes the record's body to standard output as its exact bytes, with no newline added and nothing around it, and ends with exit status 0. It is the one success in AXS that is not a JSON object. Every other ending of that same command is unchanged: a refusal and a failure are the usual JSON object on standard output with their exit status, and a wrong command line is a usage error.
+
+The reason is use. Bodies now reach 65,536 bytes, and what a session does with a long body is put it in a file, hand it to another program or compare it with what was sent. Taking a body out of a JSON string means undoing its escapes, and a session that does that by hand or with a tool of its own choosing gets it wrong for exactly the bodies where it matters: those with control characters, quotes or text that is itself JSON. The bytes that were admitted are the bytes that come out.
+
+The caller's contract stays the one every command has: read the exit status first. A caller that sends the output to a file uses the file only after exit status 0; on any other status the file holds a JSON object that says what went wrong, except at exit status 74, where it may hold part of the output and is discarded. Because a body can itself be valid JSON, a reader of recorded calls must know the command to know what an exit-0 output is; the evidence judge and the run monitor treat an exit-0 `read --body` as a body and never as a reply.
+
+This rules out: other commands growing a raw output of their own without a record here, a raw form for listings or for several records at once, and errors moved to standard error for this command alone. It would be reopened by a real run in which a session mistook a refusal written to a file for a body, which would be the case for a separate error stream.
+
+One defect is closed with this decision: with standard output closed, or accepting only part of the output, while Python ran unbuffered, the program could end at exit status 0 having written nothing or only the first part of the body (with default buffering the same cases ended at Python's own status 120). It held for the JSON reply of every command and predates this record. Since that change a command that cannot write its whole output never ends at exit status 0: it ends at 74, with one line on standard error, and whatever reached standard output is not a reply. Exit status 0 is therefore the statement that the body is whole, and no byte count or digest is added to say it a second time.

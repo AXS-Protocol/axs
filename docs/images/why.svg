@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" width="860" height="330" role="img" aria-labelledby="t d">
+  <title id="t">Why AXS: a message with no trace, and a record with one</title>
+  <desc id="d">Without a protocol, a session pastes a message into chat or a shared file; the other session may have restarted or lost its context, the message may be lost or sent twice, and the sender cannot tell whether it arrived. With AXS, the sender submits a record once to the commons, an identical retry (same id and bytes) is admitted once, and the receipt says whether it was admitted, presented, received and answered.</desc>
+  <style>
+    svg { color: #1f2328; }
+    @media (prefers-color-scheme: dark) { svg { color: #e6edf3; } }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: currentColor; }
+    .head { font-size: 15px; font-weight: 600; }
+    .mono { font-size: 13px; }
+    .note { font-size: 12px; opacity: 0.75; }
+    .ink { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { fill: currentColor; }
+    .face { fill: #ffffff; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+    .link { fill: none; stroke: #8c959f; stroke-width: 2.2; stroke-dasharray: 0 6; stroke-linecap: round; }
+    .rule { fill: none; stroke: #8c959f; stroke-width: 1; opacity: 0.5; }
+    .curve { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; }
+    .tip { fill: currentColor; opacity: 0.8; }
+    .ok { fill: #1f883d; }
+    .no { fill: #cf222e; }
+    .mark { fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .blue { fill: #dbe7ff; } .violet { fill: #e9e0ff; } .amber { fill: #ffeac7; }
+    .green { fill: #d3f2dc; } .rose { fill: #ffdde6; } .teal { fill: #d2f0f0; }
+    @media (prefers-color-scheme: dark) {
+      .face { fill: #161b22; }
+      .blue { fill: #1f3a66; } .violet { fill: #3a2d66; } .amber { fill: #5a4216; }
+      .green { fill: #1b4a2e; } .rose { fill: #5c2536; } .teal { fill: #18494b; }
+    }
+  </style>
+  <defs><clipPath id="w-a1"><circle cx="90" cy="86" r="32"/></clipPath><clipPath id="w-b1"><circle cx="330" cy="86" r="32"/></clipPath><clipPath id="w-a2"><circle cx="520" cy="86" r="32"/></clipPath><clipPath id="w-b2"><circle cx="780" cy="86" r="32"/></clipPath></defs>
+  <path class="rule" d="M430,44 L430,316"/>
+  <path class="link" d="M126,86 L294,86"/>
+  <circle class="no" cx="210" cy="86" r="8.5"/>
+  <path class="mark" d="M207,83 L213,89 M213,83 L207,89"/>
+  <path class="link" d="M538,150 L624,188"/>
+  <circle class="ok" cx="581" cy="169" r="8.5"/>
+  <path class="mark" d="M577.2,169.2 L580,172 L585,166.2"/>
+  <path class="link" d="M676,188 L762,150"/>
+  <circle class="ok" cx="719" cy="169" r="8.5"/>
+  <path class="mark" d="M715.2,169.2 L718,172 L723,166.2"/>
+  <circle class="blue" cx="90" cy="86" r="32"/>
+  <g clip-path="url(#w-a1)">
+  <rect class="face" x="76.6" y="102" width="26.9" height="25.6" rx="5.8"/>
+  </g>
+  <rect class="face" x="73.4" y="83.4" width="33.3" height="6.4" rx="1.9"/>
+  <rect class="face" x="76.6" y="76.4" width="26.9" height="21.1" rx="5.1"/>
+  <circle class="dot" cx="84.6" cy="86" r="2.4"/>
+  <circle class="dot" cx="95.4" cy="86" r="2.4"/>
+  <path class="ink" d="M85.5,90.8 Q90,94 94.5,90.8"/>
+  <path class="ink" d="M90,76.4 L90,70.6"/>
+  <circle class="dot" cx="90" cy="69" r="2.2"/>
+  <circle class="violet" cx="330" cy="86" r="32"/>
+  <g clip-path="url(#w-b1)">
+  <rect class="face" x="316.6" y="102" width="26.9" height="25.6" rx="5.8"/>
+  </g>
+  <circle class="face" cx="330" cy="86.6" r="12.2"/>
+  <rect class="dot" x="322.3" y="83.4" width="15.4" height="5.1" rx="2.6"/>
+  <path class="ink" d="M324.2,75.1 L321,68.1 M335.8,75.1 L339,68.1"/>
+  <path class="ink" d="M326.2,91.8 Q330,94.3 333.8,91.8"/>
+  <circle class="blue" cx="520" cy="86" r="32"/>
+  <g clip-path="url(#w-a2)">
+  <rect class="face" x="506.6" y="102" width="26.9" height="25.6" rx="5.8"/>
+  </g>
+  <rect class="face" x="503.4" y="83.4" width="33.3" height="6.4" rx="1.9"/>
+  <rect class="face" x="506.6" y="76.4" width="26.9" height="21.1" rx="5.1"/>
+  <circle class="dot" cx="514.6" cy="86" r="2.4"/>
+  <circle class="dot" cx="525.4" cy="86" r="2.4"/>
+  <path class="ink" d="M515.5,90.8 Q520,94 524.5,90.8"/>
+  <path class="ink" d="M520,76.4 L520,70.6"/>
+  <circle class="dot" cx="520" cy="69" r="2.2"/>
+  <circle class="violet" cx="780" cy="86" r="32"/>
+  <g clip-path="url(#w-b2)">
+  <rect class="face" x="766.6" y="102" width="26.9" height="25.6" rx="5.8"/>
+  </g>
+  <circle class="face" cx="780" cy="86.6" r="12.2"/>
+  <rect class="dot" x="772.3" y="83.4" width="15.4" height="5.1" rx="2.6"/>
+  <path class="ink" d="M774.2,75.1 L771,68.1 M785.8,75.1 L789,68.1"/>
+  <path class="ink" d="M776.2,91.8 Q780,94.3 783.8,91.8"/>
+  <circle class="green" cx="650" cy="206" r="34"/>
+  <rect class="face" x="635.7" y="194.4" width="28.6" height="22.4" rx="2"/>
+  <path class="ink" d="M641.2,194.4 L641.2,216.9"/>
+  <path class="ink" d="M645.2,200.2 L660.9,200.2"/>
+  <path class="ink" d="M645.2,205.7 L660.9,205.7"/>
+  <path class="ink" d="M645.2,211.1 L660.9,211.1"/>
+  <text class="head" x="210" y="28" text-anchor="middle">Without a protocol</text>
+  <text class="head" x="90" y="140" text-anchor="middle">session A</text>
+  <text class="head" x="330" y="140" text-anchor="middle">session B</text>
+  <text class="note" x="210" y="70" text-anchor="middle">paste, shared file</text>
+  <text class="note" x="210" y="178" text-anchor="middle">B restarted and lost its context.</text>
+  <text class="note" x="210" y="196" text-anchor="middle">The message may be lost, or sent twice.</text>
+  <text class="note" x="210" y="214" text-anchor="middle">A cannot tell whether it arrived.</text>
+  <text class="head" x="650" y="28" text-anchor="middle">With AXS</text>
+  <text class="head" x="520" y="140" text-anchor="middle">session A</text>
+  <text class="head" x="650" y="262" text-anchor="middle">commons</text>
+  <text class="head" x="780" y="140" text-anchor="middle">session B</text>
+  <text class="note" x="556" y="204" text-anchor="middle">submit once</text>
+  <text class="note" x="746" y="204" text-anchor="middle">worklist</text>
+  <text class="note" x="650" y="284" text-anchor="middle">An identical retry is admitted once.</text>
+  <text class="note" x="650" y="302" text-anchor="middle">The receipt says: admitted, presented,</text>
+  <text class="note" x="650" y="320" text-anchor="middle">received, answered.</text>
+</svg>

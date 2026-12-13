@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 380" width="860" height="380" role="img" aria-labelledby="t d">
+  <title id="t">A commons on one machine</title>
+  <desc id="d">Three sessions on one machine, a Claude Code session, a Codex thread and another AI agent, each run only their own wrapper command. Every command opens the one store in the commons folder, does its work and exits, committing each change of state with its journal entry in one transaction. The store holds the records and a hash-chained journal of every change. A separate audit program reads the journal and checks it. There is no server and no socket.</desc>
+  <style>
+    svg { color: #1f2328; }
+    @media (prefers-color-scheme: dark) { svg { color: #e6edf3; } }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: currentColor; }
+    .head { font-size: 15px; font-weight: 600; }
+    .mono { font-size: 13px; }
+    .note { font-size: 12px; opacity: 0.75; }
+    .ink { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { fill: currentColor; }
+    .face { fill: #ffffff; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+    .link { fill: none; stroke: #8c959f; stroke-width: 2.2; stroke-dasharray: 0 6; stroke-linecap: round; }
+    .rule { fill: none; stroke: #8c959f; stroke-width: 1; opacity: 0.5; }
+    .curve { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; }
+    .tip { fill: currentColor; opacity: 0.8; }
+    .ok { fill: #1f883d; }
+    .no { fill: #cf222e; }
+    .mark { fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .blue { fill: #dbe7ff; } .violet { fill: #e9e0ff; } .amber { fill: #ffeac7; }
+    .green { fill: #d3f2dc; } .rose { fill: #ffdde6; } .teal { fill: #d2f0f0; } .peach { fill: #ffe0cc; }
+    @media (prefers-color-scheme: dark) {
+      .face { fill: #161b22; }
+      .blue { fill: #1f3a66; } .violet { fill: #3a2d66; } .amber { fill: #5a4216; }
+      .green { fill: #1b4a2e; } .rose { fill: #5c2536; } .teal { fill: #18494b; } .peach { fill: #5e3520; }
+    }
+  </style>
+  <defs><clipPath id="c-architect"><circle cx="140" cy="84" r="34"/></clipPath><clipPath id="c-builder"><circle cx="430" cy="84" r="34"/></clipPath><clipPath id="c-reviewer"><circle cx="720" cy="84" r="34"/></clipPath></defs>
+  <path class="link" d="M140,172 L398,214"/>
+  <circle class="ok" cx="269" cy="193" r="8.5"/>
+  <path class="mark" d="M265.2,193.2 L268,196 L273,190.2"/>
+  <path class="link" d="M430,172 L430,205"/>
+  <circle class="ok" cx="430" cy="188.5" r="8.5"/>
+  <path class="mark" d="M426.2,188.7 L429,191.5 L434,185.7"/>
+  <path class="link" d="M720,172 L462,214"/>
+  <circle class="ok" cx="591" cy="193" r="8.5"/>
+  <path class="mark" d="M587.2,193.2 L590,196 L595,190.2"/>
+  <path class="link" d="M276,245 L392,245"/>
+  <path class="link" d="M468,245 L584,245"/>
+  <circle class="blue" cx="140" cy="84" r="34"/>
+  <g clip-path="url(#c-architect)">
+  <rect class="face" x="125.7" y="101" width="28.6" height="27.2" rx="6.1"/>
+  </g>
+  <rect class="face" x="122.3" y="81.3" width="35.4" height="6.8" rx="2"/>
+  <rect class="face" x="125.7" y="73.8" width="28.6" height="22.4" rx="5.4"/>
+  <circle class="dot" cx="134.2" cy="84" r="2.5"/>
+  <circle class="dot" cx="145.8" cy="84" r="2.5"/>
+  <path class="ink" d="M135.2,89.1 Q140,92.5 144.8,89.1"/>
+  <path class="ink" d="M140,73.8 L140,67.7"/>
+  <circle class="dot" cx="140" cy="66" r="2.4"/>
+  <circle class="violet" cx="430" cy="84" r="34"/>
+  <g clip-path="url(#c-builder)">
+  <rect class="face" x="415.7" y="101" width="28.6" height="27.2" rx="6.1"/>
+  </g>
+  <circle class="face" cx="430" cy="84.7" r="12.9"/>
+  <rect class="dot" x="421.8" y="81.3" width="16.3" height="5.4" rx="2.7"/>
+  <path class="ink" d="M423.9,72.4 L420.5,65 M436.1,72.4 L439.5,65"/>
+  <path class="ink" d="M425.9,90.1 Q430,92.8 434.1,90.1"/>
+  <circle class="peach" cx="720" cy="84" r="34"/>
+  <g clip-path="url(#c-reviewer)">
+  <rect class="face" x="707.8" y="101.7" width="24.5" height="27.2" rx="10.2"/>
+  </g>
+  <path class="ink" d="M711.2,75.2 L708.5,67"/>
+  <circle class="dot" cx="708.5" cy="65.6" r="2.2"/>
+  <path class="ink" d="M728.8,75.2 L731.5,67"/>
+  <circle class="dot" cx="731.5" cy="65.6" r="2.2"/>
+  <rect class="face" x="703" y="74.5" width="34" height="21.1" rx="8.8"/>
+  <rect class="dot" x="710.1" y="82" width="6.1" height="2.4" rx="1.2"/>
+  <rect class="dot" x="723.7" y="82" width="6.1" height="2.4" rx="1.2"/>
+  <path class="ink" d="M716.6,89.8 L723.4,89.8"/>
+  <circle class="green" cx="430" cy="245" r="38"/>
+  <rect class="face" x="414" y="232.1" width="31.9" height="25.1" rx="2.3"/>
+  <path class="ink" d="M420.1,232.1 L420.1,257.2"/>
+  <path class="ink" d="M424.7,238.5 L442.2,238.5"/>
+  <path class="ink" d="M424.7,244.6 L442.2,244.6"/>
+  <path class="ink" d="M424.7,250.7 L442.2,250.7"/>
+  <circle class="teal" cx="250" cy="245" r="26"/>
+  <path class="face" d="M240.1,238.2 L240.1,251.8 A9.9,3.1 0 0 0 259.9,251.8 L259.9,238.2"/>
+  <ellipse class="face" cx="250" cy="238.2" rx="9.9" ry="3.1"/>
+  <path class="ink" d="M240.1,245 A9.9,3.1 0 0 0 259.9,245"/>
+  <circle class="rose" cx="610" cy="245" r="26"/>
+  <path class="ink" d="M602.2,245 L617.8,245"/>
+  <circle class="face" cx="602.2" cy="245" r="3.4"/>
+  <circle class="face" cx="610" cy="245" r="3.4"/>
+  <circle class="face" cx="617.8" cy="245" r="3.4"/>
+  <circle class="amber" cx="780" cy="245" r="26"/>
+  <path class="ink" d="M782.6,247.6 L789.4,254.4" stroke-width="3"/>
+  <circle class="face" cx="777.9" cy="242.9" r="6.2"/>
+  <path class="curve" d="M756,232 Q700,180 640,232"/>
+  <path class="tip" d="M640,232 L643.7,223.8 L648.7,229.5 Z"/>
+  <text class="note" x="26" y="30">one machine, one operating-system user</text>
+  <text class="head" x="140" y="140" text-anchor="middle">Claude Code session</text>
+  <text class="mono" x="140" y="158" text-anchor="middle">bin/architect</text>
+  <text class="head" x="430" y="140" text-anchor="middle">Codex thread</text>
+  <text class="mono" x="430" y="158" text-anchor="middle">bin/builder</text>
+  <text class="head" x="720" y="140" text-anchor="middle">another AI agent</text>
+  <text class="mono" x="720" y="158" text-anchor="middle">bin/reviewer</text>
+  <text class="head" x="430" y="302" text-anchor="middle">the commons folder</text>
+  <text class="head" x="250" y="290" text-anchor="middle">store</text>
+  <text class="note" x="250" y="306" text-anchor="middle">records, receipts</text>
+  <text class="head" x="610" y="290" text-anchor="middle">journal</text>
+  <text class="note" x="610" y="306" text-anchor="middle">every change, hash-chained</text>
+  <text class="head" x="780" y="290" text-anchor="middle">axs audit</text>
+  <text class="note" x="780" y="306" text-anchor="middle">rebuilds and checks</text>
+  <text class="note" x="780" y="322" text-anchor="middle">with code of its own</text>
+  <text class="note" x="430" y="346" text-anchor="middle">each command opens the store, does its work, and exits</text>
+  <text class="note" x="430" y="364" text-anchor="middle">no server, no socket, no daemon</text>
+</svg>
