@@ -491,6 +491,8 @@ def touch_last_read(commons: str, name: str) -> None:
         flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
         fd = os.open(LAST_READ, flags, PRIVATE_FILE, dir_fd=folder_fd)
         try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "The last-read marker is not a regular file.")
             os.utime(fd)
         finally:
             os.close(fd)
@@ -502,5 +504,7 @@ def last_read_ms(commons: str, name: str) -> int | None:
         with folder(commons, WORK, name) as folder_fd:
             status = os.stat(LAST_READ, dir_fd=folder_fd, follow_symlinks=False)
     except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(status.st_mode):
         return None
     return status.st_mtime_ns // 1_000_000
