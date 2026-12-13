@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import uuid
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -45,6 +44,14 @@ class Commons:
         """Return the path of a participant's enrollment file."""
         return os.path.join(self.folder, "enrollments", f"{name}.json")
 
+    def outgoing(self, name: str) -> Path:
+        """Return a participant's outgoing folder."""
+        return Path(self.folder, "work", name, "outgoing")
+
+    def drafts(self, name: str) -> list[str]:
+        """Return the file names in a participant's drafts folder."""
+        return sorted(os.listdir(os.path.join(self.folder, "work", name, "drafts")))
+
     def run(self, *argv: str) -> Ending:
         """Run one command in this process."""
         return cli.run(list(argv))
@@ -77,8 +84,6 @@ class Commons:
         self, author: str, to: str, kind: str = "note", body: str = "hello", *extra: str
     ) -> dict[str, Any]:
         """Submit a record that must be admitted and return the reply's record object."""
-        if "--id" not in extra:
-            extra = (*extra, "--id", str(uuid.uuid4()))
         reply = self.ok_as(author, "submit", "--to", to, "--kind", kind, "--body", body, *extra)
         record: dict[str, Any] = reply["record"]
         return record

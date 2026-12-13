@@ -147,6 +147,7 @@ class AdmissionFacts:
     existing: Admission | None
     enrolled_recipients: frozenset[str]
     causes: Mapping[str, CauseFacts]
+    unreceived: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -165,10 +166,17 @@ class Duplicate:
     admission: Admission
 
 
+def expand_all(unreceived: Mapping[str, int]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    others = sorted(unreceived)
+    recipients = tuple(name for name in others if unreceived[name] < v.UNRECEIVED_MAX)
+    skipped = tuple(name for name in others if unreceived[name] >= v.UNRECEIVED_MAX)
+    return recipients, skipped
+
+
 def decide_admission(candidate: Candidate, facts: AdmissionFacts) -> Admit | Duplicate | Refusal:
     """Decide a submission in the order of section 6.1.
 
-    Form, existing id, recipients, causes, the kind's rule.
+    Form, existing id, recipients, causes, the kind's rule, capacity.
     """
     problem = candidate_form_problem(candidate, facts)
     if problem is not None:
@@ -176,13 +184,27 @@ def decide_admission(candidate: Candidate, facts: AdmissionFacts) -> Admit | Dup
     record = resolve(candidate, facts)
     if facts.existing is not None:
         return _existing(candidate, record, facts.existing)
-    for check in (_recipients, _causes, _kind_rule):
+    for check in (_recipients, _causes, _kind_rule, _capacity):
         refusal = check(candidate, facts)
         if refusal is not None:
             return refusal
     assert record is not None, "every reference resolves once every check has passed"
     data = record.canonical_bytes()
     return Admit(record, data, hashlib.sha256(data).hexdigest())
+
+
+def form_record(candidate: Candidate, caller: str) -> Record | Refusal:
+    """Return the record of a candidate without causes, which needs no stored fact.
+
+    Only the form is checked; every other check happens at admission.
+    """
+    facts = AdmissionFacts(caller, None, frozenset(), {}, {})
+    problem = candidate_form_problem(candidate, facts)
+    if problem is not None:
+        return Refusal(v.INVALID_RECORD, problem)
+    record = resolve(candidate, facts)
+    assert record is not None, "a record without causes resolves from itself"
+    return record
 
 
 def candidate_form_problem(candidate: Candidate, facts: AdmissionFacts) -> str | None:
@@ -334,6 +356,17 @@ def _kind_rule(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
     return None
 
 
+def _capacity(candidate: Candidate, facts: AdmissionFacts) -> Refusal | None:
+    """No recipient already holds the maximum number of records it has not received."""
+    for name in candidate.recipients:
+        if facts.unreceived.get(name, 0) >= v.UNRECEIVED_MAX:
+            return Refusal(
+                v.CAPACITY_EXHAUSTED,
+                f"Recipient {name} already has {v.UNRECEIVED_MAX} records it has not received.",
+            )
+    return None
+
+
 @dataclass(frozen=True)
 class ReceptionTarget:
     """One RECORD argument of receive: what it names and the caller's state for it.
@@ -464,6 +497,16 @@ def _contains(value: object, text: str | None) -> bool:
     return text is None or (
         isinstance(value, str) and text.encode().lower() in value.encode().lower()
     )
+
+
+def check_file_name(name: str) -> Refusal | None:
+    """A file name a participant passes is one path component of the allowed pattern."""
+    if not v.is_file_name(name):
+        return Refusal(
+            v.INVALID_ARGUMENT,
+            f"File name {name!r} is not one path component of letters, digits, '.', '_' or '-'.",
+        )
+    return None
 
 
 def decide_enroll(name: str, taken: bool) -> Refusal | None:

@@ -169,10 +169,13 @@ class Publication:
 class Progress:
     """What a running command has done so far, for ending it correctly after an exception.
 
+    ``draft_id`` names a retryable draft. Set ``admitted_id`` before clearing ``draft_id``.
     ``publication`` identifies the store that init may have made visible by rename.
     """
 
     commit_attempted: bool = False
+    draft_id: str | None = None
+    draft_bytes: bytes | None = None
     publication: Publication | None = None
     admitted_id: str | None = None
     diagnostics: list[str] | None = None

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from axs import vocabulary as v
 from axs.canonical import JsonObject, canonical
+from axs.fault import fault_point
 from axs.journal import GENESIS_PREVIOUS, event_hash
 from axs.outcome import COMMITTED_NO, COMMITTED_UNKNOWN, FailureError, Progress
 from axs.record import is_uuid
@@ -641,6 +642,9 @@ class Store:
                 name for name in recipients if v.is_name(name) and self.is_enrolled(name)
             ),
             causes=causes,
+            unreceived={
+                name: self.unreceived_count(name) for name in recipients if v.is_name(name)
+            },
         )
 
     def _cause_facts(self, reference: str) -> CauseFacts | None:
@@ -758,12 +762,14 @@ class Store:
         """Record that ``name`` holds records, in one event."""
         payload: JsonObject = {"by": name, "records": list(record_ids)}
         position = self.append_event(v.EVENT_RECORD_RECEIVED, payload, at_ms)
-        for record_id in record_ids:
+        for index, record_id in enumerate(record_ids):
             self.conn.execute(
                 "UPDATE recipients SET state = ?, received_position = ?, received_at_ms = ? "
                 "WHERE record_id = ? AND recipient = ?",
                 (v.STATE_RECEIVED, position, at_ms, record_id, name),
             )
+            if index == 0:
+                fault_point("die_after_first_receive_row")
 
     def owed_by(self, name: str) -> Iterator[AskRow]:
         """Yield the requests and questions addressed to ``name`` that it has not answered."""

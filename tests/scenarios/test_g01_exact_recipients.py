@@ -12,7 +12,7 @@ class Contract(ScenarioCase):
         )
         for to, code in [
             ("bob,bob", "invalid_record"),
-            ("@all", "invalid_record"),
+            ("bob,", "invalid_record"),
             ("alice", "self_addressed"),
             ("eve", "unknown_recipient"),
         ]:

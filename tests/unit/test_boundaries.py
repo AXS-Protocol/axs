@@ -9,7 +9,7 @@ from .support import PACKAGE
 
 PURE = ("rules", "record", "canonical")
 NO_IO = {"sqlite3", "os", "pathlib", "subprocess", "time", "socket", "io", "shutil", "tempfile"}
-NOT_FROM_PURE = {"store", "commons", "cli", "enrollment", "artifacts", "signal", "audit"}
+NOT_FROM_PURE = {"store", "commons", "cli", "enrollment", "artifacts", "signal", "audit", "fault"}
 
 
 def imports_of(module: str) -> set[str]:
