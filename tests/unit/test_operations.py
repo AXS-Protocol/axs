@@ -9,6 +9,38 @@ class SubmitAndRead(unittest.TestCase):
     def setUp(self) -> None:
         self.c = Commons(self, "alice", "bob", "carol")
 
+    def test_note_reports_only_its_authors_open_causes_in_admission_order(self) -> None:
+        c = self.c
+        first = c.submit("alice", "bob,carol", "request")
+        second = c.submit("alice", "bob", "question", "Why?", "--cause", first["label"])
+        other = c.submit("alice", "carol", "request", "Else?", "--cause", first["label"])
+        args = (
+            "submit",
+            "--id",
+            "61de0b98-513a-4911-af01-d0a4156f4171",
+            "--kind",
+            "note",
+            "--to",
+            "alice",
+            "--body",
+            "Working",
+            "--cause",
+            other["id"],
+            "--cause",
+            second["label"],
+            "--cause",
+            first["id"],
+        )
+        reply = c.ok_as("bob", *args)
+        self.assertEqual(reply["still_owed"], [first["label"], second["label"]])
+        retry = c.ok_as("bob", *args)
+        self.assertTrue(retry["duplicate"])
+        self.assertEqual(retry["still_owed"], reply["still_owed"])
+        c.submit("bob", "alice", "result", "Done", "--cause", first["id"])
+        self.assertEqual(c.ok_as("bob", *args)["still_owed"], [second["label"]])
+        c.submit("bob", "alice", "result", "Done", "--cause", second["id"])
+        self.assertNotIn("still_owed", c.ok_as("bob", *args))
+
     def test_corrected_by(self) -> None:
         c = self.c
         first = c.submit("alice", "bob", "finding", "The build is red.")

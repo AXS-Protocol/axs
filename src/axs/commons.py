@@ -249,11 +249,18 @@ def submit(ctx: Context, request: SubmitRequest) -> Success:
             admission = decision.admission
         else:
             admission = opened.admit(decision, ctx.clock())
+        owed = (
+            opened.still_owed(admission.id, name)
+            if candidate.kind == v.KIND_NOTE and candidate.causes
+            else []
+        )
     ctx.progress.admitted_id = admission.id
-    return _admitted(admission, candidate, duplicate=isinstance(decision, Duplicate))
+    return _admitted(admission, candidate, owed, duplicate=isinstance(decision, Duplicate))
 
 
-def _admitted(admission: Admission, candidate: Candidate, *, duplicate: bool) -> Success:
+def _admitted(
+    admission: Admission, candidate: Candidate, owed: list[str], *, duplicate: bool
+) -> Success:
     reply: JsonObject = {
         "record": {
             "id": admission.id,
@@ -266,6 +273,8 @@ def _admitted(admission: Admission, candidate: Candidate, *, duplicate: bool) ->
         "state": v.STATE_ADMITTED,
         "duplicate": duplicate,
     }
+    if owed:
+        reply["still_owed"] = list(owed)
     return Success(reply)
 
 
