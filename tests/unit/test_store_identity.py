@@ -11,6 +11,8 @@ from pathlib import Path
 from axs import store
 from axs.outcome import FailureError, Progress
 
+from .support import Commons
+
 
 class StoreIdentity(unittest.TestCase):
     def setUp(self) -> None:
@@ -21,8 +23,11 @@ class StoreIdentity(unittest.TestCase):
     def test_record_columns_in_worklist_and_pending(self) -> None:
         record = store._RECORD_COLUMNS.split(", ")
         with closing(sqlite3.connect(self.db)) as conn:
+            fields = ["id", "label", "kind", "author", "admitted_at_ms"]
             owed = conn.execute(store._SELECT_OWED_BY, ("bob",))
-            self.assertEqual([col[0] for col in owed.description], record)
+            self.assertEqual([col[0] for col in owed.description], fields)
+            waiting = conn.execute(store._SELECT_OWED_TO, ("alice",))
+            self.assertEqual([col[0] for col in waiting.description], [*fields, "recipient"])
             page = conn.execute(store._SELECT_WORKLIST, ("bob", "admitted", "presented", 8))
             self.assertEqual(
                 [col[0] for col in page.description], [*record, "state", "presented_at_ms"]
@@ -68,3 +73,34 @@ class StoreIdentity(unittest.TestCase):
                 opened.enroll("alice", "cli", "digest", 2)
             self.assertTrue(opened.is_enrolled("alice"))
             self.assertEqual(opened.head()[0], start[0] + 1)
+
+
+class PendingQueries(unittest.TestCase):
+    def setUp(self) -> None:
+        c = Commons(self, "alice", "bob", "cara")
+        c.submit("alice", "cara,bob", "request")
+        c.submit("alice", "bob", "question")
+        self.db = self.enterContext(closing(store.Store.open(c.folder, Progress(), writable=False)))
+
+    def test_pending_never_reads_record_bodies(self) -> None:
+        def metadata_only(action, table, column, database, trigger):
+            if action == sqlite3.SQLITE_READ and table == "records" and column == "bytes":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        self.db.conn.set_authorizer(metadata_only)
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.db.conn.execute("SELECT bytes FROM records")
+        with self.subTest(direction="by"):
+            self.assertEqual([r.label for r in self.db.owed_by("bob")], ["alice-1", "alice-2"])
+        with self.subTest(direction="to"):
+            self.assertEqual(
+                [a.waiting_on for a in self.db.owed_to("alice")], [("bob", "cara"), ("bob",)]
+            )
+
+    def test_owed_to_uses_one_query_for_multiple_asks(self) -> None:
+        queries: list[str] = []
+        self.db.conn.set_trace_callback(queries.append)
+        asks = list(self.db.owed_to("alice"))
+        self.assertEqual([a.record.label for a in asks], ["alice-1", "alice-2"])
+        self.assertEqual(len(queries), 1)

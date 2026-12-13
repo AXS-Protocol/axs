@@ -150,10 +150,16 @@ _SELECT_MINE_AFTER = (
     ") ORDER BY position LIMIT :count"
 )
 _SELECT_OWED_BY = (
-    "SELECT id, label, author, exchange, kind, fingerprint, bytes, position, admitted_at_ms "
-    "FROM records WHERE id IN ("
-    "SELECT record_id FROM recipients WHERE recipient = ? AND asking = 1 "
-    "AND answered_position IS NULL) ORDER BY position"
+    "SELECT r.id, r.label, r.kind, r.author, r.admitted_at_ms "
+    "FROM recipients AS p JOIN records AS r ON r.id = p.record_id "
+    "WHERE p.recipient = ? AND p.asking = 1 AND p.answered_position IS NULL "
+    "ORDER BY p.record_position"
+)
+_SELECT_OWED_TO = (
+    "SELECT r.id, r.label, r.kind, r.author, r.admitted_at_ms, p.recipient "
+    "FROM recipients AS p JOIN records AS r ON r.id = p.record_id "
+    "WHERE p.author = ? AND p.asking = 1 AND p.answered_position IS NULL "
+    "ORDER BY p.record_position, p.recipient"
 )
 _SELECT_WORKLIST = (
     "SELECT r.id, r.label, r.author, r.exchange, r.kind, r.fingerprint, r.bytes, "
@@ -194,10 +200,19 @@ class WorkItem:
 
 
 @dataclass(frozen=True)
+class AskRow:
+    id: str
+    label: str
+    kind: str
+    author: str
+    at_ms: int
+
+
+@dataclass(frozen=True)
 class OpenAsk:
     """A request or question with the recipients that have not answered it."""
 
-    record: RecordRow
+    record: AskRow
     waiting_on: tuple[str, ...]
 
 
@@ -230,6 +245,10 @@ def _bytes(value: object) -> bytes:
     """Return a stored blob."""
     assert isinstance(value, bytes), "the column holds a blob"
     return value
+
+
+def _ask_row(row: tuple[object, ...]) -> AskRow:
+    return AskRow(_str(row[0]), _str(row[1]), _str(row[2]), _str(row[3]), _int(row[4]))
 
 
 def _record_row(row: tuple[object, ...]) -> RecordRow:
@@ -746,10 +765,9 @@ class Store:
                 (v.STATE_RECEIVED, position, at_ms, record_id, name),
             )
 
-    def owed_by(self, name: str) -> list[RecordRow]:
-        """Return the requests and questions addressed to ``name`` that it has not answered."""
-        rows = self._rows(_SELECT_OWED_BY, (name,))
-        return [_record_row(row) for row in rows]
+    def owed_by(self, name: str) -> Iterator[AskRow]:
+        """Yield the requests and questions addressed to ``name`` that it has not answered."""
+        return map(_ask_row, self._rows(_SELECT_OWED_BY, (name,)))
 
     def owed_by_count(self, name: str) -> int:
         """Return how many requests and questions addressed to ``name`` it has not answered."""
@@ -761,21 +779,19 @@ class Store:
             )
         )
 
-    def owed_to(self, name: str) -> list[OpenAsk]:
-        """Return ``name``'s requests and questions with recipients that have not answered."""
-        waiting: dict[str, list[str]] = {}
-        for row in self._rows(
-            "SELECT record_id, recipient FROM recipients WHERE author = ? AND asking = 1 "
-            "AND answered_position IS NULL ORDER BY record_position, recipient",
-            (name,),
-        ):
-            waiting.setdefault(_str(row[0]), []).append(_str(row[1]))
-        open_asks = []
-        for record_id, names in waiting.items():
-            found = self._one(_SELECT_RECORD_BY_ID, (record_id,))
-            assert found is not None, "a recipient row belongs to an admitted record"
-            open_asks.append(OpenAsk(_record_row(found), tuple(names)))
-        return open_asks
+    def owed_to(self, name: str) -> Iterator[OpenAsk]:
+        """Yield each open ask in admission order with its remaining recipients."""
+        ask: AskRow | None = None
+        waiting: list[str] = []
+        for row in self._rows(_SELECT_OWED_TO, (name,)):
+            if ask is None or ask.id != row[0]:
+                if ask is not None:
+                    yield OpenAsk(ask, tuple(waiting))
+                ask = _ask_row(row)
+                waiting = []
+            waiting.append(_str(row[5]))
+        if ask is not None:
+            yield OpenAsk(ask, tuple(waiting))
 
     def owed_to_count(self, name: str) -> int:
         """Return how many of ``name``'s requests and questions are still open."""

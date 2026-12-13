@@ -74,3 +74,19 @@ class Contract(ScenarioCase):
         tail = expect_ok(self.call(self.b, "worklist", "--limit", "64"))
         self.assertEqual([it["label"] for it in tail["items"]], ["alice-5"])
         self.assertEqual(tail["remaining"], 0)
+
+    def test_pending_orders_open_asks_and_only_the_recipients_still_waited_on(self):
+        cara = self.enroll("cara")
+        first = expect_ok(self.send(self.a, "cara,bob", "question"))["record"]["label"]
+        second = expect_ok(self.send(self.a, "bob", "request"))["record"]["label"]
+        third = expect_ok(self.send(self.a, "cara,bob", "request"))["record"]["label"]
+        expect_ok(self.send(cara, "alice", "result", causes=[first]))
+        before = self.snapshot()
+        owed = expect_ok(self.call(self.b, "pending"))["owed_by_me"]
+        self.assertEqual([item["label"] for item in owed], [first, second, third])
+        asks = expect_ok(self.call(self.a, "pending"))["owed_to_me"]
+        self.assertEqual(
+            [(item["label"], item["waiting_on"]) for item in asks],
+            [(first, ["bob"]), (second, ["bob"]), (third, ["bob", "cara"])],
+        )
+        self.assertEqual(self.snapshot(), before)
