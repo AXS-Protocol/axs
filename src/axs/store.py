@@ -447,7 +447,6 @@ def note_refusal(
     conn = connect(folder, writable=True, timeout=NOTE_BUSY_TIMEOUT_SECONDS)
     try:
         conn.execute("BEGIN IMMEDIATE")
-        _upgrade(conn)
         conn.execute(
             "INSERT INTO refusals (at_ms, participant, command, code, detail) "
             "VALUES (?, ?, ?, ?, ?)",

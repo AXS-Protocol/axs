@@ -363,6 +363,56 @@ class ImportClosure(unittest.TestCase):
         self.assertIn("axs/rules.py", found[0])
         self.assertIn("imports 'subprocess', a module not on the allowed list", found[0])
 
+    def test_only_the_configured_signal_launch_is_allowed(self) -> None:
+        path = self.package / "signal.py"
+        source = path.read_text("utf-8")
+        extra = (
+            'subprocess.run(["/usr/bin/true"], check=True)',
+            'subprocess.Popen(["/usr/bin/true"])',
+            "from subprocess import run as other",
+            "import subprocess as other",
+            "other = subprocess.Popen",
+            'other = getattr(subprocess, "run")',
+            'other = __import__("subprocess")',
+            "environment.clear()",
+            "list = tuple",
+        )
+        for line in extra:
+            with self.subTest(line=line):
+                path.write_text(source + "\n" + line + "\n", encoding="utf-8")
+                status, out = self.check()
+                self.assertEqual(status, 1, out)
+                self.assertIn("axs/signal.py:", out)
+                self.assertIn("signal launch", out)
+
+    def test_changed_signal_launch_fails(self) -> None:
+        path = self.package / "signal.py"
+        source = path.read_text("utf-8")
+        for old, new in (
+            ("list(argv),", "list(argv), shell=True,"),
+            ("list(argv),", '["/usr/bin/true"],'),
+            ("target, argv in commands.items()", "target, argv in {}.items()"),
+            ("    environment =", "    commands = {}\n    environment ="),
+            ("    environment =", "    commands.clear()\n    environment ="),
+            ("import subprocess", "import subprocess as other"),
+            ("env=environment", "env=os.environ"),
+            ('"AXS_FAULT"', '"OTHER"'),
+            ("if key not in _WITHHELD", "if key in _WITHHELD"),
+            ("stdin=subprocess.DEVNULL", "stdin=None"),
+            ("stdout=subprocess.DEVNULL", "stdout=None"),
+            ("stderr=subprocess.DEVNULL", "stderr=None"),
+            ("start_new_session=True", "start_new_session=False"),
+            ("close_fds=True", "close_fds=False"),
+            ("subprocess.Popen(", "other("),
+        ):
+            with self.subTest(change=new):
+                self.assertEqual(source.count(old), 1)
+                path.write_text(source.replace(old, new), encoding="utf-8")
+                status, out = self.check()
+                self.assertEqual(status, 1, out)
+                self.assertIn("axs/signal.py:", out)
+                self.assertIn("signal launch", out)
+
     def test_plant_subprocess_taken_from_signal_fails(self) -> None:
         outside = "uses 'subprocess' outside the module it is allowed in"
         self.expect_each(

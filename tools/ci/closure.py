@@ -344,6 +344,88 @@ def call_findings(
     return found
 
 
+_LAUNCH = ast.parse(
+    """processes[target] = subprocess.Popen(
+        list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, env=environment, start_new_session=True, close_fds=True,
+    )"""
+).body[0]
+_ENVIRONMENT = ast.parse(
+    "environment = {key: value for key, value in os.environ.items() if key not in _WITHHELD}"
+).body[0]
+_WITHHELD = ast.parse('_WITHHELD = ("AXS_ENROLLMENT", "AXS_SESSION", "AXS_FAULT")').body[0]
+
+
+def launch_site(tree: ast.Module) -> list[ast.AST]:
+    """Find the configured launch and the two statements that supply its environment."""
+    runners = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run"]
+    if len(runners) != 1:
+        return []
+    runner = runners[0]
+    if not runner.args.args or runner.args.args[0].arg != "commands":
+        return []
+    sites: list[ast.AST] = []
+    for loop in ast.walk(runner):
+        if not isinstance(loop, ast.For) or ast.unparse(loop.target) != "(target, argv)":
+            continue
+        if ast.unparse(loop.iter) != "commands.items()":
+            continue
+        for node in ast.walk(loop):
+            if isinstance(node, ast.Assign) and ast.dump(node) == ast.dump(_LAUNCH):
+                sites.extend([loop.target, loop.iter, node])
+    if len(sites) != 3:
+        return []
+    sites.append(runner.args.args[0])
+    for statement in runner.body:
+        if isinstance(statement, ast.For) and ast.unparse(statement.iter) == "commands":
+            sites.append(statement.iter)
+    for body, expected in ((tree.body, _WITHHELD), (runner.body, _ENVIRONMENT)):
+        matches = [
+            n for n in body if isinstance(n, ast.Assign) and ast.dump(n) == ast.dump(expected)
+        ]
+        if len(matches) != 1:
+            return []
+        sites.extend(matches)
+    return sites
+
+
+def launch_findings(tree: ast.Module) -> list[str]:
+    """Confine subprocess to one launch, the Popen type annotations and the cleanup exception."""
+    sites = launch_site(tree)
+    if not sites:
+        return [f"{SIGNAL}:1: expected one configured signal launch with filtered environment"]
+    approved = {node for site in sites for node in ast.walk(site)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.arg | ast.AnnAssign) and node.annotation is not None:
+            for item in ast.walk(node.annotation):
+                if (
+                    isinstance(item, ast.Subscript)
+                    and ast.unparse(item) == "subprocess.Popen[bytes]"
+                ):
+                    approved.update(ast.walk(item))
+        if isinstance(node, ast.Attribute) and ast.unparse(node) == "subprocess.TimeoutExpired":
+            approved.add(node.value)
+    found = []
+    for node in ast.walk(tree):
+        if node in approved:
+            continue
+        if isinstance(node, ast.Import) and all(
+            a.name == "subprocess" and a.asname is None for a in node.names
+        ):
+            continue
+        if isinstance(node, ast.alias) and node.name == "subprocess" and node.asname is None:
+            continue
+        if (
+            used_name(node) in {"subprocess", "commands", "argv", "environment", "_WITHHELD"}
+            or "subprocess" in statement_imports(node)
+            or bound_names(node)
+            & {"subprocess", "commands", "argv", "environment", "_WITHHELD", "list"}
+        ):
+            line = getattr(node, "lineno", 0)
+            found.append(f"{SIGNAL}:{line}: use outside the configured signal launch")
+    return found
+
+
 def module_findings(path: Path, relative: str, modules: frozenset[str]) -> list[str]:
     """The findings of one module."""
     tree = ast.parse(path.read_bytes(), filename=relative)
@@ -361,7 +443,9 @@ def module_findings(path: Path, relative: str, modules: frozenset[str]) -> list[
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names)
     ]
-    if relative != SIGNAL:
+    if relative == SIGNAL:
+        found += launch_findings(tree)
+    else:
         found += [f"{relative}:{line}: {reason}" for line, reason in signal_findings(tree, modules)]
     for node in ast.walk(tree):
         where = f"{relative}:{getattr(node, 'lineno', 0)}"
