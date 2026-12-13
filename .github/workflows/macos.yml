@@ -1,0 +1,42 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    name: tests (macos, ${{ matrix.python }})
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: { python: ["3.11", "3.14"] }
+    env:
+      PYTHONPATH: src
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The interpreter and its SQLite
+        run: python -c "import platform, sqlite3, sys; print(sys.version); print(platform.platform()); print('SQLite', sqlite3.sqlite_version)"
+      - name: Unit tests
+        run: python -m unittest discover -s tests/unit -t .
+      - name: Scenarios
+        if: ${{ !cancelled() }}
+        run: |
+          python -B -m compileall -q -f --invalidation-mode checked-hash src/axs
+          python -I -B tools/ci/scenarios.py

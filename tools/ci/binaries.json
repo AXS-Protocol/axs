@@ -1,0 +1,82 @@
+{
+  "actionlint": {
+    "version": "1.7.12",
+    "platforms": {
+      "linux-x86_64": {
+        "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+        "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+        "archive": "tar",
+        "executable": "actionlint",
+        "root": "."
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz",
+        "sha256": "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f",
+        "archive": "tar",
+        "executable": "actionlint",
+        "root": "."
+      }
+    },
+    "source": "https://github.com/rhysd/actionlint/releases/tag/v1.7.12"
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "platforms": {
+      "linux-x86_64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+        "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+        "archive": "tar",
+        "executable": "gitleaks",
+        "root": "."
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+        "sha256": "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+        "archive": "tar",
+        "executable": "gitleaks",
+        "root": "."
+      }
+    },
+    "source": "https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1"
+  },
+  "ruff": {
+    "version": "0.16.6",
+    "source": "https://github.com/astral-sh/ruff/releases/tag/0.16.6",
+    "platforms": {
+      "linux-x86_64": {
+        "url": "https://github.com/astral-sh/ruff/releases/download/0.16.6/ruff-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "0696335ef16615d8c7445ad438750eb0f55b3da6f153df21265a7c6d5750254f",
+        "archive": "tar",
+        "executable": "ruff",
+        "root": "ruff-x86_64-unknown-linux-gnu"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/astral-sh/ruff/releases/download/0.16.6/ruff-aarch64-apple-darwin.tar.gz",
+        "sha256": "77513748c833b435b82453ba20e07db808ef6c5121945ede80a6cf21bee468a4",
+        "archive": "tar",
+        "executable": "ruff",
+        "root": "ruff-aarch64-apple-darwin"
+      }
+    }
+  },
+  "zig": {
+    "version": "0.13.0",
+    "source": "https://ziglang.org/download/0.13.0/release-notes.html",
+    "platforms": {
+      "linux-x86_64": {
+        "url": "https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz",
+        "sha256": "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea",
+        "archive": "tar",
+        "executable": "zig",
+        "root": "zig-linux-x86_64-0.13.0"
+      },
+      "darwin-arm64": {
+        "url": "https://ziglang.org/download/0.13.0/zig-macos-aarch64-0.13.0.tar.xz",
+        "sha256": "46fae219656545dfaf4dce12fb4e8685cec5b51d721beee9389ab4194d43394c",
+        "archive": "tar",
+        "executable": "zig",
+        "root": "zig-macos-aarch64-0.13.0"
+      }
+    }
+  }
+}

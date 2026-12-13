@@ -1,0 +1,202 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hygiene:
+    name: hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Install the hash-locked Python tools
+        run: >-
+          python -I -B -m pip install --disable-pip-version-check --require-hashes
+          --only-binary=:all: --no-deps
+          -r tools/ci/locks/hygiene.txt -r tools/ci/locks/mypy.txt
+      - name: Install actionlint, gitleaks and ruff by version and SHA-256
+        run: python -I -B tools/ci/bootstrap.py actionlint gitleaks ruff
+      - name: The commit range of this event
+        id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=$PR_BASE head=$PR_HEAD ;;
+            push) base=$PUSH_BEFORE head=$PUSH_AFTER ;;
+            *) base='' head=$SHA ;;
+          esac
+          sha='^[0-9a-f]{40}$'
+          if ! [[ $head =~ $sha ]]; then
+            echo "::error::no head commit in the event"
+            exit 1
+          fi
+          range=''
+          if [[ $base =~ $sha && ! $base =~ ^0+$ ]] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            range="$base..$head"
+            if [ "$(git rev-list --count "$range")" = 0 ]; then
+              echo "::error::the range $range holds no commits; nothing would be assessed"
+              exit 1
+            fi
+          elif [ "$EVENT" = pull_request ]; then
+            echo "::error::the pull request base $base is not in the clone"
+            exit 1
+          fi
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "assessed: ${range:-$head (one commit)}"
+      - name: history (human identity, linear, no attribution, no machine path)
+        if: ${{ !cancelled() && steps.range.outcome == 'success' }}
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+          HEAD_SHA: ${{ steps.range.outputs.head }}
+        run: |
+          if [ -n "$RANGE" ]; then
+            python -I -B tools/ci/history.py --range "$RANGE"
+          else
+            python -I -B tools/ci/history.py --commit "$HEAD_SHA"
+          fi
+      - name: gitleaks over the same commits
+        if: ${{ !cancelled() && steps.range.outcome == 'success' }}
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+          HEAD_SHA: ${{ steps.range.outputs.head }}
+        run: |
+          if [ -n "$RANGE" ]; then
+            gitleaks git --no-banner --redact --log-opts="$RANGE" .
+          else
+            gitleaks git --no-banner --redact --log-opts="-1 $HEAD_SHA" .
+          fi
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: actionlint -shellcheck= -pyflakes=
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        run: zizmor --offline --persona=regular .github
+      - name: The required set matches the workflow
+        if: ${{ !cancelled() }}
+        run: python -I -B tools/ci/required_set.py
+      - name: tools/hygiene.py
+        if: ${{ !cancelled() }}
+        run: python -I -B tools/hygiene.py
+      - name: No inline suppression in src or tools beyond the listed ones
+        if: ${{ !cancelled() }}
+        run: python -I -B tools/ci/suppressions.py
+      - name: The import closure of src/axs is the standard library
+        if: ${{ !cancelled() }}
+        run: python -I -B tools/ci/closure.py
+      - name: ruff check
+        if: ${{ !cancelled() }}
+        run: ruff check .
+      - name: ruff format --check
+        if: ${{ !cancelled() }}
+        run: ruff format --check .
+      - name: mypy --strict
+        if: ${{ !cancelled() }}
+        run: |
+          mypy --strict src/axs
+          mypy --strict tools/ci
+      - name: The tests of the CI tools, each with its planted defect
+        if: ${{ !cancelled() }}
+        run: python -I -B -m unittest discover -s tests/ci -t .
+
+  tests:
+    name: tests (${{ matrix.system }}, ${{ matrix.python }})
+    needs: hygiene
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-24.04, python: "3.11" }
+          - { system: linux, runner: ubuntu-24.04, python: "3.12" }
+          - { system: linux, runner: ubuntu-24.04, python: "3.13" }
+          - { system: linux, runner: ubuntu-24.04, python: "3.14" }
+    env:
+      PYTHONPATH: src
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The interpreter and its SQLite
+        run: python -c "import platform, sqlite3, sys; print(sys.version); print(platform.platform()); print('SQLite', sqlite3.sqlite_version)"
+      - name: Unit tests
+        run: python -m unittest discover -s tests/unit -t .
+      - name: Scenarios
+        if: ${{ !cancelled() }}
+        run: |
+          python -B -m compileall -q -f --invalidation-mode checked-hash src/axs
+          python -I -B tools/ci/scenarios.py
+
+  package:
+    name: package
+    needs: hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the build backend pyproject.toml declares, at its pinned version
+        run: >-
+          python -I -B -m pip install --disable-pip-version-check --only-binary=:all: --no-deps
+          -r tools/ci/locks/build.txt
+      - name: Build the sdist, then the wheel from the unpacked sdist
+        run: python -B tools/ci/package_check.py build "$RUNNER_TEMP/dist"
+      - name: The wheel's files and metadata
+        run: python -I -B tools/ci/package_check.py check "$RUNNER_TEMP/dist"
+      - name: Install the wheel into a fresh environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps "$RUNNER_TEMP"/dist/*.whl
+      - name: axs version, from the installed command
+        run: python -I -B tools/ci/package_check.py smoke "$RUNNER_TEMP/venv/bin/axs"
+      - name: The scenarios against the installed package, with src moved away
+        env:
+          AXS_SCENARIOS_INSTALLED: "1"
+        run: |
+          mv src "$RUNNER_TEMP/src-moved-away"
+          "$RUNNER_TEMP/venv/bin/python" -I -B tools/ci/scenarios.py
