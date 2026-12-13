@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import contextlib
 import sqlite3
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from axs import vocabulary as v
-from axs.canonical import JsonObject, canonical
+from axs.canonical import JsonObject, canonical, parse
 from axs.fault import fault_point
 from axs.journal import GENESIS_PREVIOUS, event_hash
 from axs.outcome import COMMITTED_NO, COMMITTED_UNKNOWN, FailureError, Progress
@@ -25,15 +26,35 @@ from axs.rules import (
     Candidate,
     CauseFacts,
     EnrollmentFacts,
+    SignalFacts,
+    asks,
     record_id_of,
 )
 
 DATABASE = "commons.sqlite"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APPLICATION_ID = int.from_bytes(b"AXS1", "big")
 BUSY_TIMEOUT_SECONDS = 10.0
 NOTE_BUSY_TIMEOUT_SECONDS = 1.0
 MINIMUM_SQLITE = (3, 37, 0)
+
+KEPT_TABLES = (
+    """CREATE TABLE skips (
+        id INTEGER PRIMARY KEY,
+        participant TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        at_ms INTEGER NOT NULL
+    ) STRICT""",
+    """CREATE TABLE markers (
+        participant TEXT NOT NULL REFERENCES participants(name),
+        marker TEXT NOT NULL,
+        first INTEGER NOT NULL,
+        last INTEGER NOT NULL,
+        events INTEGER NOT NULL,
+        PRIMARY KEY (participant, marker)
+    ) STRICT""",
+)
 
 SCHEMA = (
     """CREATE TABLE commons (
@@ -127,6 +148,7 @@ SCHEMA = (
         detail TEXT NOT NULL
     ) STRICT""",
     "CREATE INDEX refusals_by_time ON refusals (at_ms)",
+    *KEPT_TABLES,
 )
 
 _RECORD_COLUMNS = "id, label, author, exchange, kind, fingerprint, bytes, position, admitted_at_ms"
@@ -232,10 +254,11 @@ class OpenAsk:
 
 @dataclass(frozen=True)
 class ParticipantRow:
-    """An enrolled participant: its name and runtime."""
+    """An enrolled participant: its name, runtime and signal command (None: none)."""
 
     name: str
     runtime: str
+    signal_command: tuple[str, ...] | None
 
 
 @dataclass(frozen=True)
@@ -377,7 +400,7 @@ def _check_identity(conn: sqlite3.Connection, path: Path) -> None:
         raise FailureError(
             v.COMMONS_UNAVAILABLE, COMMITTED_NO, f"The store {path} is not a database: {error}."
         ) from error
-    if application != (APPLICATION_ID,) or version != (SCHEMA_VERSION,):
+    if application != (APPLICATION_ID,) or version not in ((1,), (SCHEMA_VERSION,)):
         raise FailureError(
             v.COMMONS_UNAVAILABLE,
             COMMITTED_NO,
@@ -405,6 +428,18 @@ def create(folder: str, commons_id: str, name: str, at_ms: int) -> None:
         store.close()
 
 
+def _upgrade(conn: sqlite3.Connection) -> None:
+    """Check under the writer lock so competing first writes migrate just once."""
+    version = conn.execute("PRAGMA user_version").fetchone()
+    if version == (SCHEMA_VERSION,):
+        return
+    if version != (1,):
+        raise FailureError(v.COMMONS_UNAVAILABLE, COMMITTED_NO, "Unsupported store version.")
+    for statement in KEPT_TABLES:
+        conn.execute(statement)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
 def note_refusal(
     folder: str, at_ms: int, participant: str | None, command: str, code: str, detail: str
 ) -> None:
@@ -412,6 +447,7 @@ def note_refusal(
     conn = connect(folder, writable=True, timeout=NOTE_BUSY_TIMEOUT_SECONDS)
     try:
         conn.execute("BEGIN IMMEDIATE")
+        _upgrade(conn)
         conn.execute(
             "INSERT INTO refusals (at_ms, participant, command, code, detail) "
             "VALUES (?, ?, ?, ?, ?)",
@@ -461,6 +497,7 @@ class Store:
         """Wrap an open connection; ``progress`` learns when a commit is attempted."""
         self.conn = conn
         self.progress = progress
+        self.session: tuple[str, str] | None = None
 
     @classmethod
     def open(cls, folder: str, progress: Progress, *, writable: bool) -> Store:
@@ -557,6 +594,7 @@ class Store:
 
     def append_event(self, event_type: str, payload: JsonObject, at_ms: int) -> int:
         """Append one event after the current head and return its position."""
+        _upgrade(self.conn)
         position, previous = self.head()
         position += 1
         digest = event_hash(position, at_ms, event_type, payload, previous)
@@ -565,6 +603,13 @@ class Store:
             "VALUES (?, ?, ?, ?, ?, ?)",
             (position, at_ms, event_type, canonical(payload).decode("utf-8"), previous, digest),
         )
+        if self.session is not None:
+            self.conn.execute(
+                "INSERT INTO markers (participant, marker, first, last, events) "
+                "VALUES (?, ?, ?, ?, 1) ON CONFLICT (participant, marker) "
+                "DO UPDATE SET last = excluded.last, events = events + 1",
+                (*self.session, position, position),
+            )
         return position
 
     # Commons and participants.
@@ -588,18 +633,38 @@ class Store:
 
     def participants(self) -> list[ParticipantRow]:
         """Return every enrolled participant, by name."""
-        rows = self._rows("SELECT name, runtime FROM participants ORDER BY name", ())
-        return [ParticipantRow(_str(row[0]), _str(row[1])) for row in rows]
+        rows = self._rows(
+            "SELECT name, runtime, signal_command FROM participants ORDER BY name", ()
+        )
+        return [ParticipantRow(_str(row[0]), _str(row[1]), _command(row[2])) for row in rows]
 
-    def enroll(self, name: str, runtime: str, key_sha256: str, at_ms: int) -> None:
+    def participant(self, name: str) -> ParticipantRow | None:
+        """Return one enrolled participant, or None."""
+        row = self._one(
+            "SELECT name, runtime, signal_command FROM participants WHERE name = ?", (name,)
+        )
+        return None if row is None else ParticipantRow(_str(row[0]), _str(row[1]), _command(row[2]))
+
+    def enroll(
+        self, name: str, runtime: str, key_sha256: str, command: tuple[str, ...] | None, at_ms: int
+    ) -> None:
         """Enroll a participant and journal it."""
-        payload: JsonObject = {"name": name, "runtime": runtime, "signals": False}
+        payload: JsonObject = {"name": name, "runtime": runtime, "signals": command is not None}
         position = self.append_event(v.EVENT_PARTICIPANT_ENROLLED, payload, at_ms)
         self.conn.execute(
             "INSERT INTO participants "
             "(name, runtime, key_sha256, signal_command, enrolled_position) "
             "VALUES (?, ?, ?, ?, ?)",
-            (name, runtime, key_sha256, None, position),
+            (name, runtime, key_sha256, _command_text(command), position),
+        )
+
+    def set_signal(self, name: str, command: tuple[str, ...] | None, at_ms: int) -> None:
+        """Set or remove a participant's signal command and journal it."""
+        payload: JsonObject = {"name": name, "signals": command is not None}
+        self.append_event(v.EVENT_SIGNAL_SET, payload, at_ms)
+        self.conn.execute(
+            "UPDATE participants SET signal_command = ? WHERE name = ?",
+            (_command_text(command), name),
         )
 
     # Records.
@@ -792,7 +857,7 @@ class Store:
                     name,
                     record.author,
                     position,
-                    int(record.kind in v.ASKING_KINDS),
+                    int(asks(record.kind)),
                     v.STATE_ADMITTED,
                 )
                 for name in record.recipients
@@ -827,6 +892,15 @@ class Store:
             self._value(
                 "SELECT count(*) FROM recipients WHERE recipient = ? AND state IN (?, ?)",
                 (name, v.STATE_ADMITTED, v.STATE_PRESENTED),
+            )
+        )
+
+    def unpresented_count(self, name: str) -> int:
+        """Return how many records addressed to ``name`` were never presented to it."""
+        return _int(
+            self._value(
+                "SELECT count(*) FROM recipients WHERE recipient = ? AND state = ?",
+                (name, v.STATE_ADMITTED),
             )
         )
 
@@ -920,6 +994,82 @@ class Store:
         """Return the number of stored artifacts."""
         return _int(self._value("SELECT count(*) FROM artifacts", ()))
 
+    def configured_targets(self, record_id: str) -> list[str]:
+        rows = self._rows(
+            "SELECT p.name FROM recipients r JOIN participants p ON p.name = r.recipient "
+            "WHERE r.record_id = ? AND p.signal_command IS NOT NULL ORDER BY p.name",
+            (record_id,),
+        )
+        return [_str(row[0]) for row in rows]
+
+    def bound_wait(self, deadline: float) -> None:
+        seconds = min(BUSY_TIMEOUT_SECONDS, deadline - time.monotonic())
+        if seconds <= 0:
+            raise TimeoutError("The admission signal deadline passed.")
+        self.conn.execute(f"PRAGMA busy_timeout = {int(seconds * 1000)}")
+
+    def signal_facts(self, target: str) -> SignalFacts:
+        """Return whether ``target`` is enrolled, has a signal command, and when last signalled."""
+        found = self.participant(target)
+        last = self._value(
+            "SELECT intended_at_ms FROM signals WHERE target = ? "
+            "ORDER BY intended_position DESC LIMIT 1",
+            (target,),
+        )
+        return SignalFacts(
+            enrolled=found is not None,
+            has_command=found is not None and found.signal_command is not None,
+            last_intended_at_ms=_optional_int(last),
+        )
+
+    def intend_signal(
+        self, nonce: str, target: str, sender: str, at_ms: int, *, record: str | None = None
+    ) -> None:
+        """Journal the intent to signal ``target``."""
+        payload: JsonObject = {"nonce": nonce, "to": target, "by": sender}
+        if record is not None:
+            payload["record"] = record
+        position = self.append_event(v.EVENT_SIGNAL_INTENDED, payload, at_ms)
+        self.conn.execute(
+            "INSERT INTO signals (nonce, target, sender, intended_position, intended_at_ms) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (nonce, target, sender, position, at_ms),
+        )
+
+    def signal_outcome(self, nonce: str, outcome: str, at_ms: int) -> None:
+        """Journal the outcome of a signal."""
+        payload: JsonObject = {"nonce": nonce, "outcome": outcome}
+        position = self.append_event(v.EVENT_SIGNAL_OUTCOME, payload, at_ms)
+        self.conn.execute(
+            "UPDATE signals SET outcome = ?, outcome_position = ? WHERE nonce = ?",
+            (outcome, position, nonce),
+        )
+
+    def keep_skips(self, admission: Admission, skipped: tuple[str, ...]) -> None:
+        self.conn.executemany(
+            "INSERT INTO skips (participant, record_id, position, at_ms) VALUES (?, ?, ?, ?)",
+            [(name, admission.id, admission.position, admission.at_ms) for name in skipped],
+        )
+        self.conn.execute(
+            "DELETE FROM skips WHERE id <= (SELECT max(id) FROM skips) - ?", (v.SKIPS_KEPT,)
+        )
+
+    def marker_history(self) -> Iterator[tuple[str, str, int, int, int]]:
+        if self._one("PRAGMA user_version", ()) == (1,):
+            return
+        rows = self._rows(
+            "SELECT participant, marker, first, last, events FROM markers ORDER BY last DESC", ()
+        )
+        for name, marker, first, last, count in rows:
+            yield _str(name), _str(marker), _int(first), _int(last), _int(count)
+
+    def skip_history(self) -> Iterator[tuple[str, int, int]]:
+        if self._one("PRAGMA user_version", ()) == (1,):
+            return
+        rows = self._rows("SELECT participant, position, at_ms FROM skips ORDER BY id", ())
+        for name, position, at_ms in rows:
+            yield _str(name), _int(position), _int(at_ms)
+
     def signal_history(self) -> Iterator[tuple[str, str, int, str]]:
         rows = self._rows(
             "SELECT sender, target, intended_at_ms, outcome FROM signals "
@@ -950,3 +1100,17 @@ class Store:
             (since_ms,),
         )
         return {_str(row[0]): _int(row[1]) for row in rows}
+
+
+def _command(value: object) -> tuple[str, ...] | None:
+    """Return a stored signal command."""
+    if value is None:
+        return None
+    parsed = parse(_str(value).encode("utf-8"))
+    assert isinstance(parsed, list), "a stored signal command is a JSON array"
+    return tuple(_str(item) for item in parsed)
+
+
+def _command_text(command: tuple[str, ...] | None) -> str | None:
+    """Return the stored form of a signal command."""
+    return None if command is None else canonical(list(command)).decode("utf-8")

@@ -328,6 +328,21 @@ class Arguments(unittest.TestCase):
         self.assertIsNone(rules.record_id_of("alice-1"))
         self.assertIsNone(rules.record_id_of(ID + "0"))
 
+    def test_signal_command(self) -> None:
+        self.assertEqual(rules.parse_signal_command('["a", "b c"]'), ("a", "b c"))
+        self.assertEqual(rules.parse_signal_command('["x"' + ', "x"' * 15 + "]"), ("x",) * 16)
+        for text in (
+            "[]",
+            str(["x"] * 17).replace("'", '"'),
+            '["a", 1]',
+            '"a"',
+            "[",
+            '["a\\u0000"]',
+            '["\\ud800"]',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(code_of(rules.parse_signal_command(text)), v.INVALID_ARGUMENT)
+
 
 class Enrollment(unittest.TestCase):
     """not_enrolled unless commons id, name and key match."""
@@ -352,6 +367,34 @@ class Enrollment(unittest.TestCase):
         self.assertEqual(
             code_of(rules.check_participant("bob", enrolled=False)), v.UNKNOWN_PARTICIPANT
         )
+
+
+class Signals(unittest.TestCase):
+    """Signals: enrolled, with a command, at most once a minute; outcomes by status."""
+
+    def test_decide_signal(self) -> None:
+        ready = rules.SignalFacts(enrolled=True, has_command=True, last_intended_at_ms=1_000)
+        self.assertEqual(
+            code_of(rules.decide_signal("x", dataclasses.replace(ready, enrolled=False), 0)),
+            v.UNKNOWN_PARTICIPANT,
+        )
+        self.assertEqual(
+            code_of(rules.decide_signal("x", dataclasses.replace(ready, has_command=False), 0)),
+            v.SIGNAL_UNSUPPORTED,
+        )
+        self.assertEqual(code_of(rules.decide_signal("x", ready, 60_999)), v.SIGNAL_TOO_SOON)
+        self.assertEqual(code_of(rules.decide_signal("x", ready, 500)), v.SIGNAL_TOO_SOON)
+        self.assertIsNone(rules.decide_signal("x", ready, 61_000))
+        self.assertIsNone(
+            rules.decide_signal("x", dataclasses.replace(ready, last_intended_at_ms=None), 0)
+        )
+
+    def test_text_and_outcomes(self) -> None:
+        self.assertEqual(rules.signal_text("0123456789abcdef"), "AXS: worklist 0123456789abcdef")
+        self.assertEqual(rules.signal_outcome(0), v.OUTCOME_QUEUED)
+        self.assertEqual(rules.signal_outcome(3), v.OUTCOME_FAILED)
+        self.assertEqual(rules.signal_outcome(-9), v.OUTCOME_FAILED)
+        self.assertEqual(rules.signal_outcome(None), v.OUTCOME_UNKNOWN)
 
 
 if __name__ == "__main__":

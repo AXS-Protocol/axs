@@ -19,12 +19,13 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Concatenate, NoReturn, ParamSpec
 
-from axs import __version__, enrollment, rules, store
+from axs import __version__, enrollment, rules, signal, store
 from axs import vocabulary as v
 from axs.canonical import CanonicalError, JsonObject, JsonValue, parse
 from axs.fault import fault_point as _fault_point
 from axs.outcome import (
     COMMITTED_NO,
+    COMMITTED_UNKNOWN,
     FailureError,
     Progress,
     Publication,
@@ -84,6 +85,7 @@ class Caller:
     """What a participant command's enrollment file states."""
 
     claim: Claim | None
+    marker: str | None = None
 
 
 @dataclass
@@ -106,7 +108,7 @@ class Context:
         if os.pardir in path.split(os.sep):
             absolute = _absolute_path(os.path.realpath(path, strict=True), source, v.NOT_ENROLLED)
         folder = enrollment.commons_of_enrollment(absolute)
-        return cls(folder, progress, Caller(claim))
+        return cls(folder, progress, Caller(claim, os.environ.get("AXS_SESSION")))
 
     @classmethod
     def for_commons(cls, folder: str, progress: Progress) -> Context:
@@ -195,6 +197,12 @@ def _verify(opened: Store, ctx: Context) -> str:
     _check(rules.check_enrollment(claim, facts))
     assert claim is not None
     ctx.verified_name = claim.name
+    if caller.marker is not None:
+        if not rules.valid_marker(caller.marker):
+            raise RefusalError(
+                v.INVALID_ARGUMENT, "AXS_SESSION needs 1 to 128 characters of A-Z a-z 0-9 . _ : -."
+            )
+        opened.session = (claim.name, caller.marker)
     return claim.name
 
 
@@ -212,12 +220,23 @@ def verify_enrollment(ctx: Context) -> str:
         return _verify(opened, ctx)
 
 
+def _skipped(opened: Store, latest: dict[str, int | None]) -> dict[str, JsonObject]:
+    positions: dict[str, list[int]] = {}
+    for name, position, instant in opened.skip_history():
+        if name in latest:
+            read_at = latest[name]
+            if read_at is None or instant > read_at:
+                positions.setdefault(name, []).append(position)
+    return {name: {"records": len(rows), "since": rows[0] - 1} for name, rows in positions.items()}
+
+
 @_operation("whoami")
 def whoami(ctx: Context) -> Success:
     """Who the caller is, who else is enrolled, and what waits for it."""
     with _store(ctx, writable=False) as opened, opened.reading():
         name = _verify(opened, ctx)
         commons_id, commons_name = opened.commons_identity()
+        missed = _skipped(opened, {name: enrollment.last_read_ms(ctx.folder, name)})
         reply: JsonObject = {
             "participant": name,
             "commons": {"id": commons_id, "name": commons_name},
@@ -226,6 +245,8 @@ def whoami(ctx: Context) -> Success:
             "owed_by_me": opened.owed_by_count(name),
             "owed_to_me": opened.owed_to_count(name),
         }
+    if name in missed:
+        reply["skipped"] = missed[name]
     reply["drafts"] = len(enrollment.draft_ids(ctx.folder, name))
     reply["folders"] = {
         "outgoing": enrollment.own_folder(ctx.folder, name, enrollment.OUTGOING),
@@ -442,8 +463,8 @@ def _admit_draft(
         try:
             with opened.writing() as transaction:
                 _verify(opened, ctx)
-                admission, duplicate, owed = _decide_admission(
-                    ctx, opened, transaction, candidate, name
+                admission, duplicate, owed, targets = _decide_admission(
+                    ctx, opened, transaction, candidate, name, skipped
                 )
         except RefusalError:
             _remove_draft(ctx, name, draft_id)
@@ -453,6 +474,10 @@ def _admit_draft(
         reply = _admitted(admission, candidate, owed, duplicate=duplicate)
         if skipped and not duplicate:
             reply.reply["skipped"] = list(skipped)
+        if targets:
+            signals = _signal_recipients(ctx, opened, candidate, targets)
+            if signals:
+                reply.reply["signals"] = signals
         return reply
 
 
@@ -462,19 +487,23 @@ def _decide_admission(
     transaction: Transaction,
     candidate: Candidate,
     name: str,
-) -> tuple[Admission, bool, list[str]]:
+    skipped: tuple[str, ...],
+) -> tuple[Admission, bool, list[str], list[str]]:
     """Decide and apply an admission inside an open write transaction."""
     decision = rules.decide_admission(candidate, opened.admission_facts(candidate, name))
     if isinstance(decision, Refusal):
         _refuse(decision)
     if isinstance(decision, Duplicate):
-        return decision.admission, True, _still_owed(opened, candidate)
+        return decision.admission, True, _still_owed(opened, candidate), []
     admission = opened.admit(decision, ctx.clock())
+    if skipped:
+        opened.keep_skips(admission, skipped)
     owed = _still_owed(opened, candidate)
+    targets = opened.configured_targets(admission.id)
     _fault_point(FAULT_BEFORE_COMMIT)
     transaction.commit()
     _fault_point(FAULT_AFTER_COMMIT)
-    return admission, False, owed
+    return admission, False, owed, targets
 
 
 def _still_owed(opened: Store, candidate: Candidate) -> list[str]:
@@ -805,6 +834,26 @@ def await_state(ctx: Context, reference: str, until_text: str, seconds_text: str
     return Success({"satisfied": reached, "receipt": found}, not_yet=not reached)
 
 
+@_operation("watch")
+def watch(ctx: Context, seconds_text: str | None) -> Success:
+    """Wait until the caller's worklist holds a record never presented, or the deadline."""
+    with _store(ctx, writable=False) as opened:
+        with opened.reading():
+            name = _verify(opened, ctx)
+            seconds = _seconds(seconds_text)
+        deadline = time.monotonic() + seconds
+
+        def observe() -> tuple[JsonObject, bool]:
+            with opened.reading():
+                fresh = opened.unpresented_count(name)
+                waiting = opened.unreceived_count(name)
+            return {"new": fresh, "worklist": waiting}, fresh > 0
+
+        counts, reached = _poll(opened, deadline, observe)
+    _touch_last_read(ctx, name)
+    return Success(counts, not_yet=not reached)
+
+
 def _poll(
     opened: Store, deadline: float, observe: Callable[[], tuple[JsonObject, bool]]
 ) -> tuple[JsonObject, bool]:
@@ -960,6 +1009,102 @@ def pending(ctx: Context) -> Success:
     return Success({"owed_by_me": owed_by, "owed_to_me": owed_to})
 
 
+def _prepare_signal(
+    ctx: Context, opened: Store, candidate: Candidate, target: str, deadline: float
+) -> tuple[str, tuple[str, ...]] | str | None:
+    opened.bound_wait(deadline)
+    with opened.writing():
+        opened.bound_wait(deadline)
+        found = opened.participant(target)
+        if found is None or found.signal_command is None:
+            return None
+        last = opened.signal_facts(target).last_intended_at_ms
+        if rules.cue_outstanding(last, enrollment.last_read_ms(ctx.folder, target)):
+            return v.OUTCOME_SKIPPED
+        nonce = secrets.token_hex(v.SIGNAL_NONCE_HEX // 2)
+        opened.intend_signal(nonce, target, candidate.author, ctx.clock(), record=candidate.id)
+        opened.bound_wait(deadline)
+    return nonce, (*found.signal_command, rules.signal_text(nonce))
+
+
+def _signal_recipients(
+    ctx: Context, opened: Store, candidate: Candidate, targets: list[str]
+) -> JsonObject:
+    deadline = time.monotonic() + v.SIGNAL_TIMEOUT_SECONDS
+    until = deadline - rules.SIGNAL_CLEANUP_SECONDS
+    results: JsonObject = dict.fromkeys(targets, v.OUTCOME_NOT_SENT)
+    nonces: dict[str, str] = {}
+    commands: dict[str, tuple[str, ...]] = {}
+    for target in targets:
+        if time.monotonic() >= until:
+            break
+        try:
+            planned = _prepare_signal(ctx, opened, candidate, target, until)
+        except FailureError as error:
+            if error.failure.committed == COMMITTED_UNKNOWN:
+                results[target] = v.OUTCOME_UNKNOWN
+            continue
+        except (OSError, sqlite3.Error):
+            continue
+        if planned is None:
+            del results[target]
+        elif isinstance(planned, str):
+            results[target] = planned
+        else:
+            nonces[target], commands[target] = planned
+            results[target] = v.OUTCOME_UNKNOWN
+    if not commands:
+        return results
+
+    def record(target: str, outcome: str) -> None:
+        nonce = nonces.pop(target)
+        limit = deadline if outcome == v.OUTCOME_UNKNOWN else until
+        try:
+            opened.bound_wait(limit)
+            with opened.writing():
+                opened.bound_wait(limit)
+                opened.signal_outcome(nonce, outcome, ctx.clock())
+                opened.bound_wait(limit)
+        except (FailureError, OSError, sqlite3.Error):
+            return
+        results[target] = outcome
+
+    try:
+        signal.run(commands, deadline, on_outcome=record)
+    except OSError:
+        for target in list(nonces):
+            record(target, v.OUTCOME_UNKNOWN)
+    return results
+
+
+@_operation("signal")
+def send_signal(ctx: Context, target: str, timeout_seconds: float) -> Success:
+    """Journal the intent, run the target's signal command, and journal the outcome."""
+    nonce = secrets.token_hex(v.SIGNAL_NONCE_HEX // 2)
+    with _store(ctx, writable=True) as opened:
+        with opened.writing():
+            sender = _verify(opened, ctx)
+            at_ms = ctx.clock()
+            _check(rules.decide_signal(target, opened.signal_facts(target), at_ms))
+            found = opened.participant(target)
+            assert found is not None
+            assert found.signal_command is not None
+            opened.intend_signal(nonce, target, sender, at_ms)
+        argv = (*found.signal_command, rules.signal_text(nonce))
+        outcome = signal.run({target: argv}, time.monotonic() + timeout_seconds)[target]
+        try:
+            with opened.writing():
+                opened.signal_outcome(nonce, outcome, ctx.clock())
+        except FailureError as error:
+            raise FailureError(
+                error.failure.code,
+                COMMITTED_UNKNOWN,
+                f"The signal {nonce} was journalled and its command ended {outcome}, "
+                f"but its outcome could not be journalled: {error.failure.detail}",
+            ) from error
+    return Success({"signal": {"to": target, "nonce": nonce, "outcome": outcome}})
+
+
 @dataclass
 class _Signals:
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(v.SIGNAL_OUTCOMES, 0))
@@ -1001,6 +1146,18 @@ def status(ctx: Context) -> Success:
         participants: JsonObject = {}
         rows = opened.participants()
         latest = {row.name: enrollment.last_read_ms(ctx.folder, row.name) for row in rows}
+        markers: dict[str, list[JsonValue]] = {row.name: [] for row in rows}
+        seen: set[str] = set()
+        shared: set[str] = set()
+        for name, marker, first, last, count in opened.marker_history():
+            if marker in seen:
+                shared.add(marker)
+            seen.add(marker)
+            if len(markers[name]) < 8:
+                markers[name].append(
+                    {"marker": marker, "first": first, "last": last, "events": count}
+                )
+        skipped = _skipped(opened, latest)
         sent = {row.name: _Signals() for row in rows}
         received = {row.name: _Signals() for row in rows}
         refused = {row.name: _Refusals() for row in rows}
@@ -1014,17 +1171,17 @@ def status(ctx: Context) -> Success:
             activity = opened.activity(row.name)
             participants[row.name] = {
                 "runtime": row.runtime,
-                "signals": False,
+                "signals": row.signal_command is not None,
                 "signals_to": received[row.name].report(),
                 "signals_by": sent[row.name].report(),
-                "markers": [],
+                "markers": markers[row.name],
                 "refusals": refused[row.name].report(),
                 "worklist": activity.worklist,
                 "oldest_unreceived_ms": activity.oldest_unreceived_ms,
                 "owed": activity.owed,
                 "last_wrote_ms": activity.last_wrote_ms,
                 "last_read_ms": latest[row.name],
-                "skipped": {"records": 0, "since": None},
+                "skipped": skipped.get(row.name, {"records": 0, "since": None}),
             }
         counts: JsonObject = {}
         counts.update(opened.refusal_counts(ctx.clock() - DAY_MS))
@@ -1034,7 +1191,7 @@ def status(ctx: Context) -> Success:
             "records": opened.record_count(),
             "artifacts": opened.artifact_count(),
             "participants": participants,
-            "shared_markers": [],
+            "shared_markers": [*sorted(shared)],
             "refusals": {"last_24h": counts},
         }
     return Success(reply)
@@ -1077,10 +1234,11 @@ def init(
 
 
 @_operation("enroll")
-def enroll(ctx: Context, name: str, runtime: str) -> Success:
+def enroll(ctx: Context, name: str, runtime: str, command_text: str | None) -> Success:
     """Enroll one more participant: enrollment file, folders, wrapper and journal event."""
     _check(rules.check_name_argument(name))
     _check(rules.check_text_argument(runtime, "--runtime"))
+    command = _signal_command(command_text)
     with _store(ctx, writable=True) as opened, opened.writing():
         _check(rules.decide_enroll(name, opened.is_enrolled(name)))
         commons_id, commons_name = opened.commons_identity()
@@ -1094,5 +1252,28 @@ def enroll(ctx: Context, name: str, runtime: str) -> Success:
         }
         path = enrollment.write_enrollment(ctx.folder, name, document)
         wrapper = enrollment.write_wrapper(ctx.folder, name, commons_name, path)
-        opened.enroll(name, runtime, rules.key_digest(key), ctx.clock())
+        opened.enroll(name, runtime, rules.key_digest(key), command, ctx.clock())
     return Success({"participant": name, "enrollment": path, "command": wrapper})
+
+
+def _signal_command(text: str | None) -> tuple[str, ...] | None:
+    """Return a parsed signal command, None when absent, or refuse ``invalid_argument``."""
+    if text is None:
+        return None
+    parsed = rules.parse_signal_command(text)
+    if isinstance(parsed, Refusal):
+        _refuse(parsed)
+    return parsed
+
+
+@_operation("set-signal")
+def set_signal(ctx: Context, name: str, command_text: str | None) -> Success:
+    """Set, replace or remove a participant's signal command; removing none appends nothing."""
+    command = _signal_command(command_text)
+    with _store(ctx, writable=True) as opened, opened.writing():
+        found = opened.participant(name)
+        _check(rules.check_participant(name, found is not None))
+        assert found is not None
+        if command is not None or found.signal_command is not None:
+            opened.set_signal(name, command, ctx.clock())
+    return Success({"participant": name, "signals": command is not None})

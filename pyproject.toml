@@ -53,6 +53,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "PLR0913"]  # tests run commands and write SQL on throwaway folders
 # S603 cannot apply where running a program is the purpose; each runs an argument list, never a shell.
+"src/axs/signal.py" = ["S603"]  # runs the signal command the operator set (section 8)
 "tools/ci/*" = ["S603"]  # the CI tools run git and the built command
 
 [tool.ruff.lint.pylint]

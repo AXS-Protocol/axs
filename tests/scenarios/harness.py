@@ -158,8 +158,9 @@ class Reply:
         if endings:
             self._fail(f"a success object carries {endings} (section 10)")
 
-        if status == 1 and obj.get("satisfied") is not False:
-            self._fail('exit status 1 needs "satisfied": false (section 10)')
+        no_new = type(obj.get("new")) is int and obj["new"] == 0
+        if status == 1 and obj.get("satisfied") is not False and not no_new:
+            self._fail('exit status 1 needs "satisfied": false or "new": 0 (section 10)')
 
     def _check_refusal(self, endings):
         refusal = self.obj.get("refusal")

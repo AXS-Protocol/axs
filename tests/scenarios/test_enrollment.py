@@ -31,6 +31,8 @@ class Contract(ScenarioCase):
         path.write_text(json.dumps(doc))
         before = self.snapshot()
         expect_refusal(self.call(self.a, "whoami"), "not_enrolled")
+        expect_refusal(self.call(self.a, "watch", "--seconds", "0"), "not_enrolled")
+        expect_refusal(self.call(self.a, "signal", "bob"), "not_enrolled")
         expect_refusal(self.call(self.a, "read", "--since", "0"), "not_enrolled")
         expect_refusal(self.call(self.a, "worklist"), "not_enrolled")
         expect_refusal(self.call(self.a, "receive", "bob-1"), "not_enrolled")
