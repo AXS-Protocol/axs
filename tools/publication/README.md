@@ -30,6 +30,19 @@ After the findings it prints the totals by kind, the number of external links (l
 
 `--json FILE` writes the findings, the external links, the files not read, the identities, the taggers and the number of commits.
 
+## Known limits
+
+A result of the scan holds only for the cases its tests exercise. These cases are known and not handled yet:
+
+- Git's replacement objects are in force, so a replacement can hide the commit message it replaces.
+- A repository location inherited from the environment, such as `GIT_DIR`, is not cleared, so the scan can read another repository's files and history in place of the root's.
+- In a root that is not a git work tree, a folder that cannot be listed is skipped without a word, not reported as unreadable.
+- A symbolic link in a parent folder of a tracked file is followed, so the scan can read a file outside the root.
+- A credential in a file's path or a ref's name is cut in the finding's detail but shown whole in its location.
+- An annotated tag reached only through another tag, or through a ref outside `refs/tags`, is not read.
+- A folder whose content occurs under two names in the history is read under one of them only.
+- A blob that git reaches with no file name, such as one an annotated tag names directly, is not read.
+
 ## Proving it
 
 `tests/ci/test_publication.py` plants each kind in a scratch tree and a scratch git repository and requires exactly the planted lines, and nothing on a clean tree. The private names file is never kept in the repository: it would publish what it lists.

@@ -1,16 +1,17 @@
 # Contributing
 
-AXS is kept small on purpose. A change is welcome when it makes the protocol more reliable or easier to use correctly, and it is judged against what AXS leaves out (the specification, section 13).
+AXS is kept small on purpose. A change is welcome when it makes the protocol more reliable or easier to use correctly, and it is judged against the list of what AXS leaves out (the specification, section 13, and the [plan](docs/roadmap.md)).
 
 ## The order of a change
 
 1. **The specification first.** Behaviour is defined in [`spec/AXS-1.md`](spec/AXS-1.md) and the closed sets in [`spec/vocabulary.json`](spec/vocabulary.json). A change to the protocol starts there, in plain words, with the guarantee it touches and how that guarantee is checked. Work that implements what the specification already says needs no change to it: the section it implements is the starting point.
 2. **Then a scenario.** The suite in `tests/scenarios/` drives the real command from outside and is written from the specification, not from the code. Add or change the scenario that would fail without your change.
-3. **Then the code**, with its unit tests.
+3. **Then the code**, with its unit tests. [`docs/design.md`](docs/design.md) explains the structure and, in its last section, what each kind of change must bring with it.
 
 ## What must stay true
 
 - Nothing the rules that decide (`rules`, `record`, `canonical`) import, directly or through another `axs` module, reads or writes, except `axs.vocabulary`, which reads the packaged vocabulary once when it is imported.
+- The audit imports only the standard library, `canonical`, `journal` and `vocabulary`.
 - Every refusal has a code in the vocabulary and leaves the journal unchanged.
 - Every change of state is one journal event, committed in the same transaction.
 - Apart from its enrollment, no command takes a path from a participant.
@@ -35,6 +36,10 @@ ruff check . && ruff format --check . && mypy --strict src/axs
 ```
 
 All of them pass on the main branch, and a change keeps them passing. A linter or type finding is fixed in the code, not silenced.
+
+[`docs/engineering.md`](docs/engineering.md) gives the whole line-up: how a pull request reaches `main`, each CI check and what it defends, how tools are pinned, the planted-defect rule, and how to run every check yourself. An agent session working here starts with [`AGENTS.md`](AGENTS.md). The decisions that shape AXS are recorded in [the ADRs](docs/adr/). Read the relevant ones before changing behaviour.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). For a security problem use the [private reporting instructions](SECURITY.md).
 
 ## Pull requests
 

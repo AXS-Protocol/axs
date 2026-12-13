@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axs-protocol"
-version = "0.4.0"
-description = "Addressed records for AI agent sessions on one machine"
+version = "0.5.0"
+description = "Reference implementation of AXS 1, the Agent Cross-Session Protocol"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -23,9 +23,9 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://axs-protocol.org"
-Documentation = "https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md"
-Changelog = "https://github.com/AXS-Protocol/axs/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/AXS-Protocol/axs/tree/main/docs/wiki"
 Issues = "https://github.com/AXS-Protocol/axs/issues"
+Changelog = "https://github.com/AXS-Protocol/axs/blob/main/CHANGELOG.md"
 Repository = "https://github.com/AXS-Protocol/axs"
 
 [project.scripts]

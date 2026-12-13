@@ -18,7 +18,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 JUDGE = ROOT / "tools" / "verify" / "judge.py"
-COPIED = ("src", "tests", "spec", "tools", "integrations", ".claude-plugin", "pyproject.toml")
+COPIED = (
+    "src",
+    "tests",
+    "spec",
+    "tools",
+    "integrations",
+    ".agents",
+    ".claude-plugin",
+    "pyproject.toml",
+)
 JUDGE_LIMIT = 1500.0
 SUITE_LIMIT = 3000.0
 

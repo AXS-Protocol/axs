@@ -144,7 +144,7 @@ def listing(participant: str, start_ms: int, end_ms: int, *items: dict[str, Any]
     text = json.dumps(obj)
     full = ["worklist"]
     return Call(
-        "p", "b5", participant, full, start_ms * 10**6, end_ms * 10**6, 0, text, "", full, obj
+        "p", "p5", participant, full, start_ms * 10**6, end_ms * 10**6, 0, text, "", full, obj
     )
 
 
@@ -152,14 +152,14 @@ def status_at(at_ms: int, position: int) -> Call:
     obj = {"ok": True, "journal": {"position": position, "hash": f"h{position}"}}
     full = ["status"]
     return Call(
-        "p", "b5", "a", full, at_ms * 10**6, (at_ms + 1) * 10**6, 0, json.dumps(obj), "", full, obj
+        "p", "p5", "a", full, at_ms * 10**6, (at_ms + 1) * 10**6, 0, json.dumps(obj), "", full, obj
     )
 
 
 def inherited(full: list[str], status: int) -> Call:
     """A call whose standard output went straight to the reader."""
     return Call(
-        "i", "b5", "a", ["axs", *full], 10**6, 2 * 10**6, status, "", "", full, inherited=True
+        "i", "p5", "a", ["axs", *full], 10**6, 2 * 10**6, status, "", "", full, inherited=True
     )
 
 
@@ -309,7 +309,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
             obj |= {"state": "admitted", "duplicate": False}
             if signals is not None:
                 obj["signals"] = signals
-            return Call("s", "b6", "a", ["axs", *submit], 1, 2, 0, json.dumps(obj), "", submit, obj)
+            return Call("s", "p6", "a", ["axs", *submit], 1, 2, 0, json.dumps(obj), "", submit, obj)
 
         for signals, events in (
             (None, (1, 1)),
@@ -332,7 +332,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
         def call(who: str, full: list[str], start: int, end: int, obj: dict[str, Any]) -> Call:
             obj = {"ok": True, **obj}
             return Call(
-                "p", "b6", who, ["axs", *full], start, end, 0, json.dumps(obj), "", full, obj
+                "p", "p6", who, ["axs", *full], start, end, 0, json.dumps(obj), "", full, obj
             )
 
         def submit(start: int, got: str) -> Call:
@@ -375,7 +375,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
         def call(full: list[str], start: int, obj: dict[str, Any], who: str = "a") -> Call:
             obj = {"ok": True, **obj}
             return Call(
-                "p", "b6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
+                "p", "p6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
             )
 
         def audit(start: int, admitted: int, received: int, events: int | None = None) -> Call:
@@ -416,7 +416,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
             obj = {"ok": code == 0, **obj}
             return Call(
                 "p",
-                "b6",
+                "p6",
                 who,
                 ["axs", *full],
                 start,
@@ -489,7 +489,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
             }
             obj |= {"duplicate": False, **extra}
             return Call(
-                "p", "b6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
+                "p", "p6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
             )
 
         everyone = ["--to", "@all", "--kind", "note"]
@@ -524,7 +524,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
         def call(who: str, full: list[str], start: int, obj: dict[str, Any]) -> Call:
             obj = {"ok": True, **obj}
             return Call(
-                "p", "b6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
+                "p", "p6", who, ["axs", *full], start, start + 5, 0, json.dumps(obj), "", full, obj
             )
 
         def part(answer: str, released_by: list[str]) -> dict[str, Any]:
@@ -597,7 +597,7 @@ class CountsAndInheritedCalls(unittest.TestCase):
         obj = {"ok": True, "discarded": rid, "admitted": False}
         full = ["discard", rid]
         call = Call(
-            "p", "b5", "b", ["axs", *full], 2 * 10**6, 3 * 10**6, 0, json.dumps(obj), "", full, obj
+            "p", "p5", "b", ["axs", *full], 2 * 10**6, 3 * 10**6, 0, json.dumps(obj), "", full, obj
         )
         self.assertEqual(call.command, "discard")
         self.assertEqual(axs_part([sys.executable, "-P", "-m", "axs", *full]), full)
@@ -624,7 +624,7 @@ def made(
     reply = {"ok": code == 0, **(obj or {})}
     return Call(
         "p",
-        "b6",
+        "p6",
         who,
         ["axs", *full],
         start,
@@ -1100,7 +1100,7 @@ class EvidenceJudge(unittest.TestCase):
     def test_help_is_a_read_not_the_command_it_names(self) -> None:
         # `help audit` and `audit --help` are reads, not failed audits.
         for full in (["help", "audit"], ["audit", "--help"], ["--help"]):
-            call = Call("p", "b2", None, full, 0, 1, 0, '{"ok": true, "help": "usage"}', "", full)
+            call = Call("p", "p2", None, full, 0, 1, 0, '{"ok": true, "help": "usage"}', "", full)
             self.assertTrue(asks_help(full))
             self.assertEqual(call.command, "help")
             self.assertIsNone(call.head)
@@ -1319,7 +1319,7 @@ class EvidenceJudge(unittest.TestCase):
             path.write_text(saved, "utf-8")
 
     def test_the_page_shows_calls_per_minute(self) -> None:
-        """Rounds b3 and b5 found a loop and a poll only by hand counts."""
+        """Detect loops and repeated polls without counting calls by hand."""
         result = judge(self.round.evidence)
         rates = result["rates"]
         self.assertEqual(sum(r["calls"] for r in rates.values()), result["calls"])

@@ -2,6 +2,17 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.5.0
+
+The first public beta, on Python 3.11 or later. It is ready for PyPI through the release workflow, which a maintainer starts by hand; until it is published there, install it from a checkout with `python -m pip install .`. With it the package implements the whole of the draft. The specification stays a draft until 1.0.0.
+
+- Documentation: the [operating guide](docs/operating-guide.md), with the catch-up from a kept journal position; the [design](docs/design.md); the [engineering guide](docs/engineering.md); the [decision records](docs/adr/); the [roadmap](docs/roadmap.md); and the source of the wiki.
+- The [Claude Code and Codex plugins](integrations/README.md) follow the package version, now 0.5.0.
+- A release workflow builds the sdist and wheel from a tag, checks them, and publishes on a maintainer's approval.
+- Verification tools, a publication scan and the repository policy.
+
+Stop every client that shares the commons and back it up before upgrading. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); an older build refuses the newer store.
+
 ## 0.4.0
 
 - `axs audit` checks the journal's hash chain and rebuilds every derived table from it, with code of its own (section 9, and the audit checks of section 11).
