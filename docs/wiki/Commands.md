@@ -24,7 +24,7 @@ Summarises [section 6](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.
 
 Failure codes: `commons_unavailable` (the commons cannot be opened or is of another version), `storage_busy` (the write lock was not obtained in 10 seconds), `storage_error`, `draft_error`, `file_error`, `unsupported_platform`, and `audit_failed` from the audit alone.
 
-After exit 74: reading commands, `receive`, `artifact put` while its file in `outgoing` is unchanged, `set-signal` and `discard` are run again. A `whoami` that ended at 74 had already recorded its read, so its repeat omits `skipped`: catch up from your kept position with `axs read --since KEPT --all` (`--since 0` if you have none), following `next` while `more` is true, to find any `@all` record that left you out. A `submit` or `resubmit` whose record was admitted names its id on standard error: read it with `axs read ID`, never submit again; with no id there, `axs drafts` shows whether a draft is kept. A `signal` is not repeated: read the record's `receipt`. `init` and `enroll` are not repeated: `axs status --commons DIR` shows what they did.
+After exit 74: reading commands, `receive`, `artifact put` while its file in `outgoing` is unchanged, `set-signal` and `discard` are run again. A `whoami` that ended at 74 had already recorded its read, so its repeat omits `skipped`: catch up from your kept position with `axs read --since KEPT --all` (`--since 0` if you have none), following `next` while `more` is true, to find any `@all` record that left you out. A `submit` or `resubmit` whose record was admitted names its id on standard error: read it with `axs read ID`, never submit again; with no id there, `axs drafts` shows whether a draft is kept. A `signal` is not repeated: read the record's `receipt`. `init` and `enroll` can be run again: when the first run took effect, the repeat is refused `commons_exists` or `name_taken` and changes nothing; `axs status --commons DIR` shows what exists.
 
 ## For a participant
 
@@ -211,7 +211,7 @@ The commons at a glance. Any participant may run it with its enrollment.
  "refusals": {"last_24h": {CODE: N…}}}
 ```
 
-`SIGNALS` is `{"queued", "failed", "unknown", "last_ms"}`. `skipped` counts the records `--to @all` left the participant out of since its latest read; `axs read --since` that position `--all` shows them. `markers` lists the latest 8 session markers its commands wrote under. `shared_markers` lists markers seen under two or more participants: one session using another's enrollment.
+`SIGNALS` is `{"queued", "failed", "unknown", "last_ms"}`. `skipped` counts the records `--to @all` left the participant out of since its latest read; `axs read --since` that position `--all` shows them. A read moves that position on: a record that left the participant out before its latest read is no longer counted, so a participant catches up from a position it keeps itself (`--since 0` if it has none), as above. `markers` lists the latest 8 session markers its commands wrote under. `shared_markers` lists markers seen under two or more participants: one session using another's enrollment.
 
 ### `audit [--commons DIR] [--artifacts]`
 

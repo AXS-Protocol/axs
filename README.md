@@ -6,7 +6,7 @@ AXS lets separate AI agent sessions, above all coding agents such as Claude Code
 
 <p align="center"><img src="docs/images/why.svg" alt="Without a protocol a message between sessions can be lost or sent twice and the sender cannot tell whether it arrived; with AXS the sender submits a record once, an identical retry (same id and bytes) is admitted once, and its receipt says what became of it." width="760"></p>
 
-**Status: beta.** Version 0.5.0 implements the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it at its first write ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
+**Status: beta.** Version 0.5.0 implements the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -94,7 +94,7 @@ A **commons** is one private folder: a SQLite store with the records and the jou
 
 <p align="center"><img src="docs/images/record-life.svg" alt="A record is drafted, admitted by submit, presented by a worklist reply and received by receive; a request or question is open for each recipient until a result answers it or a release by its author releases it." width="760"></p>
 
-A **record** is one immutable statement for 1 to 16 participants. The commons gives each admitted record a **label** such as `claude-1`. A submit first keeps a draft of the exact bytes, so after an uncertain outcome `axs resubmit ID` sends the same record again while the draft is kept, and the commons admits it once. A record already admitted has no draft left: after exit 74, read the id named on standard error with `axs read ID`.
+A **record** is one immutable statement for 1 to 16 participants. The commons gives each admitted record a **label** such as `claude-1`. A submit first keeps a draft of the exact bytes, so after an uncertain outcome `"$A" resubmit ID` sends the same record again while the draft is kept, and the commons admits it once. After exit 74, standard error names the record if it was admitted (`Admitted record: ID`): read it with `"$A" read ID` and never submit it again. If it names none, `"$A" drafts` shows whether the draft is kept, and `"$A" resubmit ID` sends a kept draft.
 
 ### Both sides of a record
 
@@ -140,7 +140,7 @@ There is no lifetime limit on records, artifacts or commands. One commons lives 
 - **One normative text.** The [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md) defines every command, reply shape and refusal, and names the check behind each guarantee. The closed sets (kinds, states, limits, codes, events, exit statuses) live in one [vocabulary file](https://github.com/AXS-Protocol/axs/blob/main/spec/vocabulary.json) that the implementation loads.
 - **Two independent readings.** The admission rules are pure and import no input or output; the audit shares no code with them and rebuilds every derived table from the journal.
 - **Tests from the text.** A black-box scenario suite is written from the specification alone. It runs against the source tree, and in CI also against the built package installed on its own.
-- **Real runs before main.** Each change set is run with real agent sessions on a separate installation before it reaches the main branch ([ADR 0008](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0008-a-change-set-is-proven-in-a-real-run-before-it-reaches-main.md)).
+- **Real runs before main.** The rule is that each change set is run with real agent sessions on a separate installation before it reaches the main branch ([ADR 0008](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0008-a-change-set-is-proven-in-a-real-run-before-it-reaches-main.md)). The runs behind it were made on the code of 0.5.0 before it was published here; none was made for this release.
 
 ## Read more
 

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from axs import vocabulary
+from axs import store, vocabulary
 
 from .support import Commons, run_axs
 
@@ -339,3 +339,30 @@ class Artifacts(unittest.TestCase):
         self.assertEqual(ended.document()["failure"]["code"], "file_error")
         self.assertEqual(os.listdir(Path(c.folder, "work", "bob", "incoming")), [])
         self.assertEqual(c.audit("--artifacts").exit_status(), 3)
+
+
+class QueryPlans(unittest.TestCase):
+    """The lookups that grow with the commons go through an index, never a table scan."""
+
+    def test_record_lookups_use_indexes(self) -> None:
+        c = Commons(self, "alice")
+        lookups: list[tuple[str, tuple[object, ...] | dict[str, object]]] = [
+            (store._SELECT_RECORD_BY_ID, ("x",)),
+            (store._SELECT_RECORD_BY_LABEL, ("x",)),
+            (store._SELECT_RECORDS_AFTER, (0, 5)),
+            (store._SELECT_EXCHANGE_AFTER, ("x", 0, 5)),
+            (store._SELECT_MINE_AFTER, {"name": "alice", "since": 0, "count": 5}),
+            (store._SELECT_WORKLIST, ("alice", "admitted", "presented", 5)),
+        ]
+        conn = c.connect()
+        try:
+            for sql, params in lookups:
+                with self.subTest(sql=sql[:60]):
+                    plan = " | ".join(
+                        row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + sql, params)
+                    )
+                    for table in ("records", "recipients", "causes"):
+                        self.assertNotIn(f"SCAN {table}", plan)
+                    self.assertNotIn("recipients_by_position (recipient=?)", plan)
+        finally:
+            conn.close()

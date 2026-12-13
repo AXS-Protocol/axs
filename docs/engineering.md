@@ -195,6 +195,8 @@ A plant that the check misses is a defect of the check, not of the plant.
 
 From the repository root, with Python 3.11 or later. Each tool in `tools/ci` prints one line per finding and exits 0 when clean, 1 with findings, and 2 when it cannot read its input; `bootstrap.py` exits 3 when a tool cannot be installed, which includes a download cut short and a Python older than 3.11.4, whose `tarfile` lacks the extraction filters it relies on. `history.py` takes `--range BASE..HEAD` or `--commit SHA`. It names no person: it accepts any well-formed author and committer that is not an assistant, bot or agent identity, and its tests use synthetic identities.
 
+Install the tools first, in a virtual environment made with Python 3.11.4 or later. `python -m pip install --require-hashes --only-binary=:all: --no-deps -r tools/ci/locks/hygiene.txt -r tools/ci/locks/mypy.txt` installs PyYAML and `mypy` from their hash locks, and `python tools/ci/bootstrap.py ruff` installs `ruff` and writes its path to `.cache/ci/installed.json`: put the directory that contains it on `PATH`.
+
 ```sh
 PYTHONPATH=src python -m unittest discover -s tests/unit -t .
 python -B -m compileall -q -f --invalidation-mode checked-hash src/axs
@@ -216,6 +218,6 @@ python -B tools/ci/package_check.py build /tmp/axs-dist
 python -B tools/ci/package_check.py check /tmp/axs-dist
 ```
 
-Then install the wheel into a second environment and run `package_check.py smoke`, then the scenarios, from a copy of the checkout with `src` moved away and `AXS_SCENARIOS_INSTALLED=1` set.
+Then install the wheel into a second environment and run `python -B tools/ci/package_check.py smoke AXS`, where `AXS` is the path of the `axs` command installed there, then the scenarios, from a copy of the checkout with `src` moved away and `AXS_SCENARIOS_INSTALLED=1` set.
 
 actionlint, zizmor and gitleaks run on the hosted runner. `python tools/ci/bootstrap.py actionlint gitleaks ruff` installs the pinned binaries into `.cache/ci` if you want them locally.
