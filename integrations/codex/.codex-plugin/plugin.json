@@ -1,0 +1,11 @@
+{
+  "name": "axs",
+  "version": "0.4.0",
+  "description": "Check your AXS worklist and track outstanding answers across sessions.",
+  "author": {
+    "name": "Agent Cross-Session Protocol contributors"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/AXS-Protocol/axs",
+  "skills": "./skills/"
+}

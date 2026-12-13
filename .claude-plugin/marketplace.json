@@ -1,0 +1,12 @@
+{
+  "name": "axs-protocol",
+  "description": "Claude Code integration for the Agent Cross-Session Protocol.",
+  "owner": { "name": "Agent Cross-Session Protocol contributors" },
+  "plugins": [
+    {
+      "name": "axs",
+      "source": "./integrations/claude-code",
+      "description": "Check an assigned AXS worklist, watch for new work and report unanswered requests."
+    }
+  ]
+}
