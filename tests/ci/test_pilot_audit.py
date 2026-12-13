@@ -85,6 +85,9 @@ class PilotAudit(unittest.TestCase):
     def test_plant_the_log_is_locked_from_the_reading_to_the_append(self) -> None:
         status, out = self.audit()
         self.assertEqual(status, 0, out)
+        marker = self.axs.with_name("started")
+        script = self.axs.read_text().replace("PYTHONPATH=", f'touch "{marker}"\nPYTHONPATH=')
+        self.axs.write_text(script)
         with self.log.open("a", encoding="utf-8") as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             waiting = subprocess.Popen(
@@ -96,10 +99,13 @@ class PilotAudit(unittest.TestCase):
             )
             with self.assertRaises(subprocess.TimeoutExpired):
                 waiting.wait(timeout=3)
+            ran_while_locked = marker.exists()
             ahead = json.loads(self.log.read_text("utf-8"))
             ahead["position"] += 5
             held.write(json.dumps(ahead) + "\n")
         out, _ = waiting.communicate(timeout=60)
+        self.assertTrue(marker.exists())
+        self.assertFalse(ran_while_locked)
         self.assertEqual(waiting.returncode, 1, out)
         self.assertIn("is below", out)
         self.assertEqual(len(self.log.read_text("utf-8").splitlines()), 3)

@@ -33,7 +33,7 @@ from axs.outcome import RefusalError
 from axs.record import is_digest
 from axs.rules import check_artifact_size
 
-READ_ONLY = 0o444
+READ_ONLY = 0o400
 
 
 def stored_size(commons: str, digest: str) -> int:
@@ -53,7 +53,7 @@ def stored_size(commons: str, digest: str) -> int:
 def put(commons: str, name: str, file_name: str) -> tuple[str, int]:
     """Store a file of the caller's outgoing folder as an artifact; return digest and size.
 
-    Refuses ``unknown_file`` and ``artifact_too_large``; the stored file is mode 0444.
+    Refuses ``unknown_file`` and ``artifact_too_large``; the stored file is mode 0400.
     """
     with open_outgoing(commons, name, file_name) as (source, size):
         refusal = check_artifact_size(file_name, size)

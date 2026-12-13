@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import string
 from collections import Counter
 from io import BytesIO
 from itertools import groupby
@@ -104,13 +105,12 @@ def possible_endings(text: str, *, quoted: bool, escaped: bool) -> list[str]:
         fill = "0" * (6 - len(partial[0])) if partial else "n" if escaped else ""
         endings = [fill + '"', fill + '__unfinished_key":0']
     else:
-        partial = re.search("[a-z]+$", text[-6:])
+        tail = text[-6:].removesuffix("\n")
+        suffix = tail[len(tail.rstrip(string.ascii_lowercase)) :]
         endings = ["", "0", ":0", '"":0']
-        if partial:
+        if suffix:
             endings.extend(
-                word[len(partial[0]) :]
-                for word in ("true", "false", "null")
-                if word.startswith(partial[0])
+                word[len(suffix) :] for word in ("true", "false", "null") if word.startswith(suffix)
             )
     return endings
 

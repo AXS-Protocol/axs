@@ -761,6 +761,33 @@ class Monitor(unittest.TestCase):
                 also = {"journal_unexplained"} if code == "chain_hash_stuck" else set()
                 self.assertEqual(flagged, {code} | also, out)
 
+    def test_plant_a_success_without_its_list_is_unreadable_never_a_crash(self) -> None:
+        cases: dict[str, tuple[str, dict[str, Any]]] = {
+            "items null": ("worklist", {"ok": True, "items": None}),
+            "items object": ("worklist", {"ok": True, "items": {}}),
+            "items missing": ("worklist", {"ok": True}),
+            "received null": ("receive", {"ok": True, "received": None}),
+            "drafts null": ("drafts", {"ok": True, "drafts": None}),
+        }
+        for name, (command, document) in cases.items():
+            with self.subTest(case=name):
+                self.tearDown()
+                self.setUp()
+                self.write([*clean_round(), call("first", command, 600, document)])
+                status, out = self.check()
+                self.assertEqual(status, 1, out)
+                self.assertNotIn("Traceback", out)
+                last = self.rows()[-1]
+                self.assertEqual((last["outcome"], last["notes"]), ("unreadable", ["unreadable"]))
+
+    def test_baseline_a_reply_of_another_command_needs_no_list(self) -> None:
+        reception = {"state": "received", "received": {"position": 2, "at_ms": 210}}
+        receipt = {"ok": True, "record": {"id": "r1"}, "recipients": {"first": reception}}
+        self.write([*clean_round(), call("first", "receipt", 600, receipt)])
+        status, out = self.check()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.rows()[-1]["outcome"], "success")
+
     def test_plant_an_incomplete_entry_exits_2_naming_it(self) -> None:
         entry = clean_round()[0]
         del entry["end_ms"]

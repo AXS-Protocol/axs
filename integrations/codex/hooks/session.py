@@ -98,6 +98,11 @@ async def start():
     )
 
 
+def append_marker(path, marker):
+    with open(path, "a", encoding="utf-8") as output:
+        output.write(f"export AXS_SESSION={marker}\n")
+
+
 async def hook(event):
     name = event["hook_event_name"]
     if name == "SessionStart":
@@ -107,8 +112,7 @@ async def hook(event):
                 raise ValueError
             os.environ["AXS_SESSION"] = marker
             if path := os.environ.get("CLAUDE_ENV_FILE"):
-                with open(path, "a", encoding="utf-8") as output:
-                    output.write(f"export AXS_SESSION={marker}\n")
+                await asyncio.to_thread(append_marker, path, marker)
         return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": await start()}}
     if name != "Stop":
         return {}

@@ -227,7 +227,7 @@ class Artifacts(unittest.TestCase):
         self.assertEqual(stored["artifact"]["size"], 500)
         self.assertFalse(stored["duplicate"])
         file = Path(c.folder, "artifacts", digest)
-        self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o444)
+        self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o400)
         head = c.head()
         again = c.ok_as("alice", "artifact", "put", "log.txt")
         self.assertTrue(again["duplicate"])

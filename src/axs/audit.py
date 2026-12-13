@@ -280,7 +280,12 @@ class _Auditor:
                 expected, f"Event {position} has a payload that is not a canonical object."
             )
         event = Event(position, _int(row[1]), _str(row[2]), payload, _str(row[4]), _str(row[5]))
-        problem = self.chain.extend(event)
+        try:
+            problem = self.chain.extend(event)
+        except CanonicalError as error:
+            raise _DefectFoundError(
+                expected, f"Event {position} cannot be hashed: {error}"
+            ) from error
         if problem is not None:
             raise _DefectFoundError(expected, problem)
         self._check_event(event)
@@ -400,8 +405,8 @@ class _Auditor:
         """No recipient already held the maximum number of unreceived records."""
         for name in admitted.recipients:
             waiting = self._scalar(
-                "SELECT count(*) FROM recipients WHERE recipient = ? AND state != ?",
-                (name, v.STATE_RECEIVED),
+                "SELECT count(*) FROM recipients WHERE recipient = ? AND state IN (?, ?)",
+                (name, v.STATE_ADMITTED, v.STATE_PRESENTED),
             )
             if _int(waiting) >= v.UNRECEIVED_MAX:
                 payload.defect(
@@ -577,7 +582,7 @@ class _Auditor:
         ).fetchone()
         if row is None:
             payload.defect(f"gives the outcome of {nonce}, which was never intended")
-        if row[0] is not None:
+        elif row[0] is not None:
             payload.defect(f"gives a second outcome of {nonce}")
         if outcome not in v.SIGNAL_OUTCOMES:
             payload.defect(f"gives the unknown outcome {outcome!r}")
@@ -632,13 +637,24 @@ class _Auditor:
         rebuilt = self._rows(self.rebuilt, table.query)
         left = next(stored, None)
         right = next(rebuilt, None)
+        earliest = None
         while left is not None or right is not None:
-            if left == right:
+            if left != right:
+                defect = self._difference(table, left, right)
+                if earliest is None or defect.position < earliest.position:
+                    earliest = defect
+            if (
+                left is None
+                or right is None
+                or left[: table.key_length] == right[: table.key_length]
+            ):
                 left = next(stored, None)
                 right = next(rebuilt, None)
-                continue
-            return self._difference(table, left, right)
-        return None
+            elif _key(left[: table.key_length]) < _key(right[: table.key_length]):
+                left = next(stored, None)
+            else:
+                right = next(rebuilt, None)
+        return earliest
 
     def _rows(self, conn: sqlite3.Connection, sql: str) -> Iterator[tuple[object, ...]]:
         for row in conn.execute(sql):
@@ -684,10 +700,17 @@ class _Auditor:
             "created_at_ms": _int(row[2]),
         }
         try:
-            stated = parse(Path(self.folder, COMMONS_FILE).read_bytes())
+            fd = os.open(self.folder / COMMONS_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise _DefectFoundError(1, f"{COMMONS_FILE} is not a regular file.")
+                with os.fdopen(fd, "rb", closefd=False) as source:
+                    matches = canonical(parse(source.read())) == canonical(expected)
+            finally:
+                os.close(fd)
         except (OSError, CanonicalError):
-            stated = None
-        if stated != expected:
+            matches = False
+        if not matches:
             raise _DefectFoundError(
                 1, f"{COMMONS_FILE} does not state the identity of the first event."
             )
@@ -699,7 +722,7 @@ class _Auditor:
         )
         checked = 0
         for digest, size, position in rows:
-            if _file_digest(Path(self.folder, ARTIFACTS, _str(digest))) != (digest, size):
+            if _file_digest(self.folder / ARTIFACTS, _str(digest), _int(size)) != digest:
                 raise _DefectFoundError(
                     _int(position), f"The file of artifact {digest} does not hold its bytes."
                 )
@@ -712,23 +735,33 @@ def _key(values: tuple[object, ...]) -> tuple[str, ...]:
     return tuple(f"{value:020d}" if isinstance(value, int) else str(value) for value in values)
 
 
-def _file_digest(path: Path) -> tuple[str, int] | None:
-    """Return the digest and size of a regular file, not following a link, or None."""
+def _file_digest(directory: Path, digest: str, size: int) -> str | None:
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(digest, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            try:
+                return _hash_file(fd, size)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(parent)
     except OSError:
         return None
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+
+
+def _hash_file(fd: int, size: int) -> str | None:
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+        return None
+    hasher = hashlib.sha256()
+    remaining = size
+    while chunk := os.read(fd, min(CHUNK_BYTES, remaining + 1)):
+        remaining -= len(chunk)
+        if remaining < 0:
             return None
-        hasher = hashlib.sha256()
-        size = 0
-        while chunk := os.read(fd, CHUNK_BYTES):
-            hasher.update(chunk)
-            size += len(chunk)
-        return hasher.hexdigest(), size
-    finally:
-        os.close(fd)
+        hasher.update(chunk)
+    return hasher.hexdigest() if remaining == 0 else None
 
 
 class _Payload:
@@ -945,7 +978,7 @@ def _record_problem(value: JsonValue, admitted: _Admitted) -> str | None:
         "refs": list(admitted.refs),
     }
     for name, member in expected.items():
-        if value[name] != member or isinstance(value[name], bool) != isinstance(member, bool):
+        if canonical(value[name]) != canonical(member):
             return f"differs from its event in member {name}"
     return _body_problem(value["body"])
 
