@@ -96,6 +96,14 @@ class Retry(unittest.TestCase):
         self.assertEqual(self.c.head()[0], self.before + 1)
         self.c.refused_as("alice", "id_conflict", *["two" if a == "one" else a for a in self.args])
 
+    def test_empty_explicit_enrollment_cannot_act_as_the_environment(self) -> None:
+        with mock.patch.dict(os.environ, {"AXS_ENROLLMENT": self.c.enrollment("alice")}):
+            reply = cli.run([*self.args, "--enrollment", ""])
+            self.assertEqual(reply.exit_status(), 2)
+            self.assertEqual(reply.document()["refusal"]["code"], "not_enrolled")
+            self.assertEqual(self.c.head()[0], self.before)
+            self.assertEqual(cli.run(["whoami"]).document()["participant"], "alice")
+
     def test_broken_pipe_after_admission(self) -> None:
         with mock.patch.object(cli, "_write", side_effect=[BrokenPipeError(), None]) as write:
             self.assertEqual(cli.main([*self.args, "--enrollment", self.c.enrollment("alice")]), 74)

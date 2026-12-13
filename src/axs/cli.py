@@ -182,7 +182,7 @@ def _write(fd: int, data: bytes) -> None:
 
 def _participant(args: argparse.Namespace, progress: Progress) -> commons.Context:
     """Return the context of a participant command, or end with a usage error."""
-    if args.enrollment:
+    if args.enrollment is not None:
         return commons.Context.for_enrollment(str(args.enrollment), progress)
     path = os.environ.get(ENROLLMENT_VARIABLE)
     if not path:
