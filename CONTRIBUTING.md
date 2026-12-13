@@ -18,7 +18,7 @@ AXS is kept small on purpose. A change is welcome when it makes the protocol mor
 
 ## Before you send a change
 
-The lint and type tools are the versions CI uses. `mypy` comes from its hash lock, and `ruff` from `tools/ci/bootstrap.py`, which checks the download's SHA-256 (Linux x86-64 and macOS arm64) and writes the path of the `ruff` it installed to `.cache/ci/installed.json`; put the directory that contains that executable on `PATH`:
+Use the tool versions CI uses. CI runs these checks on Python 3.14.10. Work in a virtual environment made with Python 3.11.4 or later (`python3 -m venv .venv`, then `. .venv/bin/activate`), so that `python` below is its interpreter. The first command installs `mypy` from its hash lock. The second installs `ruff` on Linux x86-64 or macOS arm64 and checks its SHA-256; it needs Python 3.11.4 or later, for `tarfile`'s extraction filters. It writes the path of the `ruff` executable to `.cache/ci/installed.json`: put the directory that contains it on `PATH`.
 
 ```sh
 python -m pip install --require-hashes --only-binary=:all: --no-deps -r tools/ci/locks/mypy.txt
