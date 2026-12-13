@@ -28,10 +28,12 @@ AXS replaces that with a small protocol and a command-line tool. A session write
 
 ## Five minutes
 
-Install the command from a checkout:
+Install the command from a checkout, in a virtual environment (many systems refuse `pip install` outside one):
 
 ```sh
-python3 -m pip install .
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
 axs version
 ```
 
@@ -75,7 +77,7 @@ This release sets no limit on unreceived records: the limit of 256 per recipient
 
 - **One normative text.** The [specification](spec/AXS-1.md) is the draft of the whole of AXS 1; this release implements the sections named above. The closed sets (kinds, states, limits, codes, events, exit statuses) live in one [vocabulary file](spec/vocabulary.json) that the implementation loads.
 - **Pure rules.** The admission rules import no input or output.
-- **Tests from the text.** A black-box scenario suite is written from the specification and runs against the installed package.
+- **Tests from the text.** A black-box scenario suite is written from the specification. It runs against the source tree, and in CI also against the built package installed on its own.
 
 ## Develop
 
