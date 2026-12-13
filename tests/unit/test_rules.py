@@ -237,6 +237,13 @@ class Order(unittest.TestCase):
 class Arguments(unittest.TestCase):
     """Argument values are refused ``invalid_argument`` with the option named."""
 
+    def test_count_bounds_ignore_leading_zeroes(self) -> None:
+        prefix = "0" * 5000
+        self.assertEqual(rules.parse_count(prefix, "--since", 0, 10), 0)
+        self.assertEqual(rules.parse_count(prefix + "1", "--limit", 1, 64), 1)
+        for text in (prefix + "65", prefix + "+1", prefix + "\u0661", "1" * 5000):
+            self.assertEqual(code_of(rules.parse_count(text, "--limit", 1, 64)), v.INVALID_ARGUMENT)
+
     def test_parse_count(self) -> None:
         self.assertEqual(rules.parse_count("1", "--limit", 1, 64), 1)
         self.assertEqual(rules.parse_count("64", "--limit", 1, 64), 64)
