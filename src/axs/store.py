@@ -149,6 +149,19 @@ _SELECT_MINE_AFTER = (
     "  ORDER BY record_position LIMIT :count)"
     ") ORDER BY position LIMIT :count"
 )
+_SELECT_OWED_BY = (
+    "SELECT id, label, author, exchange, kind, fingerprint, bytes, position, admitted_at_ms "
+    "FROM records WHERE id IN ("
+    "SELECT record_id FROM recipients WHERE recipient = ? AND asking = 1 "
+    "AND answered_position IS NULL) ORDER BY position"
+)
+_SELECT_WORKLIST = (
+    "SELECT r.id, r.label, r.author, r.exchange, r.kind, r.fingerprint, r.bytes, "
+    "r.position, r.admitted_at_ms, "
+    "p.state, p.presented_at_ms FROM recipients AS p INDEXED BY recipients_by_state "
+    "JOIN records AS r ON r.id = p.record_id "
+    "WHERE p.recipient = ? AND p.state IN (?, ?) ORDER BY p.record_position LIMIT ?"
+)
 
 
 def sqlite_supported() -> bool:
@@ -169,6 +182,23 @@ class RecordRow:
     data: bytes
     position: int
     at_ms: int
+
+
+@dataclass(frozen=True)
+class WorkItem:
+    """One unreceived record of a worklist with the caller's state for it."""
+
+    record: RecordRow
+    state: str
+    presented_at_ms: int | None
+
+
+@dataclass(frozen=True)
+class OpenAsk:
+    """A request or question with the recipients that have not answered it."""
+
+    record: RecordRow
+    waiting_on: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -524,6 +554,13 @@ class Store:
             row = self._one(_SELECT_RECORD_BY_LABEL, (reference,))
         return None if row is None else _record_row(row)
 
+    def recipient_state(self, record_id: str, name: str) -> str | None:
+        """Return ``name``'s state for a record, or None if it is not a recipient."""
+        state = self._value(
+            "SELECT state FROM recipients WHERE record_id = ? AND recipient = ?", (record_id, name)
+        )
+        return None if state is None else _str(state)
+
     def still_owed(self, record_id: str, author: str) -> list[str]:
         rows = self._rows(
             "SELECT r.label FROM causes AS c JOIN records AS r ON r.id = c.cause_id "
@@ -672,3 +709,80 @@ class Store:
                 [(position, cause, record.author, *v.ASKING_KINDS) for cause in record.causes],
             )
         return Admission(record.id, label, decision.fingerprint, position, at_ms)
+
+    def worklist(self, name: str, count: int) -> Iterator[WorkItem]:
+        """Return the oldest records addressed to ``name`` that it has not received."""
+        rows = self._rows(_SELECT_WORKLIST, (name, v.STATE_ADMITTED, v.STATE_PRESENTED, count))
+        for row in rows:
+            yield WorkItem(_record_row(row), _str(row[9]), _optional_int(row[10]))
+
+    def unreceived_count(self, name: str) -> int:
+        """Return how many records addressed to ``name`` it has not received."""
+        return _int(
+            self._value(
+                "SELECT count(*) FROM recipients WHERE recipient = ? AND state IN (?, ?)",
+                (name, v.STATE_ADMITTED, v.STATE_PRESENTED),
+            )
+        )
+
+    def present(self, name: str, record_ids: list[str], at_ms: int) -> None:
+        """Record the first presentation of records to ``name`` in one event."""
+        payload: JsonObject = {"to": name, "records": list(record_ids)}
+        position = self.append_event(v.EVENT_RECORD_PRESENTED, payload, at_ms)
+        self.conn.executemany(
+            "UPDATE recipients SET state = ?, presented_position = ?, presented_at_ms = ? "
+            "WHERE record_id = ? AND recipient = ?",
+            [(v.STATE_PRESENTED, position, at_ms, record_id, name) for record_id in record_ids],
+        )
+
+    def receive(self, name: str, record_ids: list[str], at_ms: int) -> None:
+        """Record that ``name`` holds records, in one event."""
+        payload: JsonObject = {"by": name, "records": list(record_ids)}
+        position = self.append_event(v.EVENT_RECORD_RECEIVED, payload, at_ms)
+        for record_id in record_ids:
+            self.conn.execute(
+                "UPDATE recipients SET state = ?, received_position = ?, received_at_ms = ? "
+                "WHERE record_id = ? AND recipient = ?",
+                (v.STATE_RECEIVED, position, at_ms, record_id, name),
+            )
+
+    def owed_by(self, name: str) -> list[RecordRow]:
+        """Return the requests and questions addressed to ``name`` that it has not answered."""
+        rows = self._rows(_SELECT_OWED_BY, (name,))
+        return [_record_row(row) for row in rows]
+
+    def owed_by_count(self, name: str) -> int:
+        """Return how many requests and questions addressed to ``name`` it has not answered."""
+        return _int(
+            self._value(
+                "SELECT count(*) FROM recipients WHERE recipient = ? AND asking = 1 "
+                "AND answered_position IS NULL",
+                (name,),
+            )
+        )
+
+    def owed_to(self, name: str) -> list[OpenAsk]:
+        """Return ``name``'s requests and questions with recipients that have not answered."""
+        waiting: dict[str, list[str]] = {}
+        for row in self._rows(
+            "SELECT record_id, recipient FROM recipients WHERE author = ? AND asking = 1 "
+            "AND answered_position IS NULL ORDER BY record_position, recipient",
+            (name,),
+        ):
+            waiting.setdefault(_str(row[0]), []).append(_str(row[1]))
+        open_asks = []
+        for record_id, names in waiting.items():
+            found = self._one(_SELECT_RECORD_BY_ID, (record_id,))
+            assert found is not None, "a recipient row belongs to an admitted record"
+            open_asks.append(OpenAsk(_record_row(found), tuple(names)))
+        return open_asks
+
+    def owed_to_count(self, name: str) -> int:
+        """Return how many of ``name``'s requests and questions are still open."""
+        return _int(
+            self._value(
+                "SELECT count(DISTINCT record_id) FROM recipients WHERE author = ? AND asking = 1 "
+                "AND answered_position IS NULL",
+                (name,),
+            )
+        )

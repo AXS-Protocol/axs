@@ -18,6 +18,16 @@ class StoreIdentity(unittest.TestCase):
         store.create(self.folder, "commons-id", "demo", 1)
         self.db = Path(self.folder, store.DATABASE)
 
+    def test_record_columns_in_worklist_and_pending(self) -> None:
+        record = store._RECORD_COLUMNS.split(", ")
+        with closing(sqlite3.connect(self.db)) as conn:
+            owed = conn.execute(store._SELECT_OWED_BY, ("bob",))
+            self.assertEqual([col[0] for col in owed.description], record)
+            page = conn.execute(store._SELECT_WORKLIST, ("bob", "admitted", "presented", 8))
+            self.assertEqual(
+                [col[0] for col in page.description], [*record, "state", "presented_at_ms"]
+            )
+
     def test_identity_and_layout(self) -> None:
         with closing(sqlite3.connect(self.db)) as conn:
             self.assertEqual(conn.execute("PRAGMA application_id").fetchone(), (0x41585331,))

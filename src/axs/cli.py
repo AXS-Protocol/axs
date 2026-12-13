@@ -249,6 +249,16 @@ def _read_stdin() -> bytes:
     return bytes(kept)
 
 
+def _worklist(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs worklist``."""
+    return commons.worklist(_participant(args, progress), args.limit)
+
+
+def _receive(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs receive RECORD...``."""
+    return commons.receive(_participant(args, progress), tuple(args.records))
+
+
 def _read(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs read`` in its three forms."""
     _check_read_form(args)
@@ -296,6 +306,11 @@ def _check_read_form(args: argparse.Namespace) -> None:
         raise UsageError(f"{prefix} give RECORD, --exchange RECORD or --since POSITION")
 
 
+def _pending(args: argparse.Namespace, progress: Progress) -> Ending:
+    """``axs pending``."""
+    return commons.pending(_participant(args, progress))
+
+
 def _init(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs init --commons DIR --name NAME``."""
     return commons.init(str(args.commons), str(args.name), progress=progress)
@@ -326,7 +341,10 @@ def _parser() -> _Parser:
     command("version", _version, participant=False)
     command("whoami", _whoami)
     _add_submit(command("submit", _submit))
+    command("worklist", _worklist).add_argument("--limit", action=_Once, metavar="N")
+    command("receive", _receive).add_argument("records", nargs="+", metavar="RECORD")
     _add_read(command("read", _read))
+    command("pending", _pending)
     _add_init(command("init", _init, participant=False))
     _add_enroll(command("enroll", _enroll, participant=False))
     return parser

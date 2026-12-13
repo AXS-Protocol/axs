@@ -6,7 +6,17 @@ class Contract(ScenarioCase):
         self.assertEqual(
             expect_ok(self.command("version")), {"axs": 1, "ok": True, "version": "0.1.0"}
         )
-        for name in ("init", "enroll", "whoami", "submit", "read", "version"):
+        for name in (
+            "init",
+            "enroll",
+            "whoami",
+            "submit",
+            "worklist",
+            "receive",
+            "read",
+            "pending",
+            "version",
+        ):
             help_text = expect_ok(self.command("help", name))["help"]
             self.assertIn("axs " + name, help_text)
             self.assertEqual(help_text, expect_ok(self.command(name, "--help"))["help"])
