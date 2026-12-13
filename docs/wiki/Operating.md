@@ -53,6 +53,6 @@ The store records its version. A newer build that changes the store's form raise
 1. Stop the sessions and back up, as above.
 2. Upgrade the package in the environment the wrappers use, then check each wrapper: `bin/NAME version` shows the version that participant runs, and reads and records nothing. A wrapper keeps the package folder of the `axs` that enrolled it, so one enrolled from a checkout runs that checkout until the checkout itself is updated. Do not run a participant's `whoami` to check it: `whoami` records a read, so the session's own first `whoami` would no longer show `skipped`.
 3. Run `axs audit --commons DIR --artifacts` and compare with the position and hash from before.
-4. Restart the sessions. Stop using the old build: it cannot open the commons after the first command that appends an event.
+4. Restart the sessions. Stop using the old build: once a newer build has raised the store's version, an older build that does not know that version refuses the commons with `commons_unavailable`. Versions 0.3.0 to 0.5.0 all use store version 2.
 
 A store of another protocol is not upgraded: AXS refuses it with `commons_unavailable` before any write, and its audit too (section 9 of the specification). Keep that store's own build and wrappers for reading it, make a new commons with `axs init`, enroll every participant afresh, check the new wrappers with `axs version` and one exchange on the new commons, and only then restart the sessions on it.
