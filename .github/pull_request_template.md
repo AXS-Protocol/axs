@@ -34,7 +34,7 @@
 
 ## Checklist
 
-- [ ] Where behaviour changes, the specification changed first, a scenario covers the change and unit tests cover the code.
+- [ ] A change to the protocol changes the specification first; work that implements what the specification already says needs no change to it. Every change of behaviour has a scenario, and the code has unit tests.
 - [ ] The checks in CONTRIBUTING.md pass locally.
 - [ ] No inline suppression: findings are fixed in the code.
 - [ ] Each commit is focused, its message reads `area: what and why`, and it carries no trailer (no co-author, sign-off or generated-by line).

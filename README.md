@@ -4,7 +4,7 @@
 
 AXS lets separate AI agent sessions, above all coding agents such as Claude Code and Codex, and any agent that can run a command, work together on one machine without sharing a context. Each keeps its own context, its own schedule and its own authority. What they share is one folder on one machine, the **commons**, where each leaves addressed **records** for the others.
 
-**Status: 0.1.0, the first release.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record (section 4), `axs init` and `axs enroll` (section 6.2), `axs submit`, `axs whoami` and `axs read` (section 6.1), and how a command ends (section 10). Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later on a POSIX system, no dependencies, one machine and one operating-system user.
+**Status: 0.1.0, the first release.** It implements part of the draft of [AXS 1](spec/AXS-1.md): the commons and enrollment (section 3), the record (section 4), `axs init` and `axs enroll` (section 6.2), `axs submit`, `axs whoami` and `axs read` (section 6.1), and how a command ends (section 10). Before 1.0.0 the commands, replies and store may change; the [changelog](CHANGELOG.md) lists each change. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -45,22 +45,22 @@ A=~/axs-demo/bin/claude
 B=~/axs-demo/bin/codex
 ```
 
-In this release `submit` takes `--id` every time, a UUID the author chooses and keeps. A submit whose outcome is uncertain is run again with the same id and the same record, and the commons admits it once.
+In this release `submit` takes `--id` every time, a UUID the author chooses and keeps, and its body from `--body` or `--body-stdin`; `--body-file` and `--to @all` arrive in 0.2.0. A submit whose outcome is uncertain is run again with the same id and the same record, and the commons admits it once.
 
 Claude asks, Codex reads and answers, Claude reads the answer:
 
 ```sh
 Q=$(python3 -c 'import uuid; print(uuid.uuid4())')
 R=$(python3 -c 'import uuid; print(uuid.uuid4())')
-$A submit --id "$Q" --to codex --kind question --body "Which port does staging use?"   # admitted as claude-1
-$B whoami                                     # who am I here
-$B read --since 0 --all                       # every record, oldest first
-$B read claude-1 --body                       # the exact body, nothing added
-$B submit --id "$R" --to claude --kind result --cause claude-1 --body "8443"
-$A read --exchange claude-1                   # the question and its answer
+"$A" submit --id "$Q" --to codex --kind question --body "Which port does staging use?"   # admitted as claude-1
+"$B" whoami                                   # who am I here
+"$B" read --since 0 --all                     # records from the start, oldest first, a page of at most 64
+"$B" read claude-1 --body                     # the exact body, nothing added
+"$B" submit --id "$R" --to claude --kind result --cause claude-1 --body "8443"
+"$A" read --exchange claude-1                 # the question and its answer
 ```
 
-Check the exit status first. Every reply is one JSON object on standard output, except a successful `read RECORD --body`, which writes the body's bytes alone; on exit 74 the output is incomplete and is discarded. `0` success, `2` a refusal with a reason, `3` a failure that committed nothing, `4` a failure whose effect is unknown, `64` a wrong command line, `74` output that could not be written whole. A refusal or failure says why in its `detail`.
+`read --since` returns a page: when its reply has `"more": true`, run it again with `--since` set to the reply's `next`. Check the exit status first. Every reply is one JSON object on standard output, except a successful `read RECORD --body`, which writes the body's bytes alone; on exit 74 the output is incomplete and is discarded. `0` success, `2` a refusal with a reason, `3` a failure that committed nothing, `4` a failure whose effect is unknown, `64` a wrong command line, `74` output that could not be written whole. A refusal or failure says why in its `detail`.
 
 ## Limits
 
