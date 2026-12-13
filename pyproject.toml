@@ -55,6 +55,11 @@ ignore = [
 # S603 cannot apply where running a program is the purpose; each runs an argument list, never a shell.
 "src/axs/signal.py" = ["S603"]  # runs the signal command the operator set (section 8)
 "tools/ci/*" = ["S603"]  # the CI tools run git and the built command
+"tools/publication/scan.py" = ["S603"]  # runs fixed programs on the verified checkout
+"tools/verify/judge.py" = ["S603"]  # runs fixed programs on the verified checkout
+"tools/verify/plants.py" = ["S603"]  # runs fixed programs on the verified checkout
+"tools/verify/sweeps.py" = ["S603"]  # runs fixed programs on the verified checkout
+"tools/verify/test_evidence.py" = ["S603"]  # runs fixed programs on the verified checkout
 
 [tool.ruff.lint.pylint]
 max-args = 8

@@ -1,0 +1,30 @@
+name: Proposal
+description: A change to the protocol, its guarantees or its tools.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What a participant or the operator cannot do today, or what goes wrong, with an example.
+    validations:
+      required: true
+  - type: textarea
+    id: guarantee
+    attributes:
+      label: The guarantee it touches
+      description: Which of G1 to G13 (spec/AXS-1.md section 11) or which line of "What must stay true" (CONTRIBUTING.md) this strengthens, weakens or leaves alone, and why.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The proposed change
+      description: The change to the specification first, then how a scenario would prove it.
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: What it costs
+      description: New commands, refusal codes, journal events or limits; anything that stops being true.

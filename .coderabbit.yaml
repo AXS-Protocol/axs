@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-GB
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: false
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "src/axs/**"
+      instructions: >-
+        spec/AXS-1.md is the authority; name the section a finding rests on. Check the lines of
+        CONTRIBUTING.md "What must stay true": rules, record and canonical import nothing that reads
+        or writes; the audit imports only the standard library, canonical, journal and vocabulary;
+        every refusal has a code in spec/vocabulary.json and leaves the journal unchanged; every
+        change of state is one journal event in the same transaction; no command takes a path from
+        a participant; standard library only. Every command ends with one JSON object and an exit
+        status of section 10.
+    - path: "tests/scenarios/**"
+      instructions: >-
+        Scenarios drive the real command through a subprocess against a fresh commons and must not
+        import the implementation. Each call asserts its ending (exit status and form). A refusal
+        scenario compares the journal head before and after (G8).
+    - path: ".github/**"
+      instructions: >-
+        Every action is pinned by full commit SHA with its version in a comment; permissions are
+        least (none at the top, contents read per job); every job has timeout-minutes. A job name
+        change must match .github/required-checks.json. No secrets are exposed to pull requests.
+    - path: "tools/ci/**"
+      instructions: >-
+        CI tools run with python -I -B on the hosted runner. A new check needs a test in tests/ci
+        that plants the defect it catches and FAILS on it against a green baseline.
+chat:
+  auto_reply: true
