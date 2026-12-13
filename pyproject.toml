@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axs-protocol"
+version = "0.1.0"
+description = "Addressed records for AI agent sessions on one machine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.urls]
+Homepage = "https://axs-protocol.org"
+Documentation = "https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md"
+Issues = "https://github.com/AXS-Protocol/axs/issues"
+Repository = "https://github.com/AXS-Protocol/axs"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["axs"]
+
+[tool.setuptools.package-data]
+axs = ["vocabulary.json", "py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET", "N", "PL", "S"]
+ignore = [
+    "PLR2004", # small literal numbers in tests and bounds are clearer inline
+    "S101",    # assertions state invariants the type checker cannot see
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "PLR0913"]  # tests run commands and write SQL on throwaway folders
+# S603 cannot apply where running a program is the purpose; each runs an argument list, never a shell.
+"tools/ci/*" = ["S603"]  # the CI tools run git and the built command
+
+[tool.ruff.lint.pylint]
+max-args = 8
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
