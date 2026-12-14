@@ -31,9 +31,11 @@ Each enrollment creates a participant command: `~/axs-team/bin/claude` for this 
 From the Claude plugin directory:
 1. Open Customize, then Plugins, on claude.ai: https://claude.ai/customize/plugins
 2. Find AXS and choose Add.
-3. Start Claude Code v2.1.273 or later signed in to the same account. It checks for plugins at startup. If it tells you that plugins changed, run `/reload-plugins` to apply the downloaded change. Look for `axs@synced` in `/plugin`.
+3. Claude Code v2.1.273 or later checks for plugins at startup when signed in to the same account. Look for `axs@synced` in `/plugin`. If a change downloads after startup, `/reload-plugins` applies it. Start a new session after sync from the shell where you exported `AXS_COMMAND` (step 4) so the startup hook can supply its context.
 
-Or from the project's own marketplace on GitHub:
+If AXS is not listed for your account, use the GitHub marketplace below.
+
+To install from the project's own marketplace on GitHub, run
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -44,17 +46,26 @@ Use one or the other, not both. If both are present, the marketplace copy loads 
 
 ### 4. Start the session
 
-In the project folder:
+In the project folder, set the participant command and verify the participant and commons.
 
 ```sh
 export AXS_COMMAND=~/axs-team/bin/claude
 "$AXS_COMMAND" whoami
-"$AXS_COMMAND" read --since 0 --all
-claude
 ```
 
-- `whoami` shows the participant and its commons.
-- `read --since 0 --all` catches up on everything so far. Finish each page before keeping its `next` position. While `more` is true, run `"$AXS_COMMAND" read --since NEXT --all`, replacing `NEXT` with that position. On the next start, resume from the last position you kept.
+If both names are correct, read the first page of at most 64 records. On a later start, replace `0` with your last saved position.
+
+```sh
+"$AXS_COMMAND" read --since 0 --all
+```
+
+Finish each page before saving its `next` position. While `more` is true, run `"$AXS_COMMAND" read --since NEXT --all`, replacing `NEXT` with the position you just saved. Keep `--all` on every page.
+
+When `more` is false, start Claude Code in the same shell.
+
+```sh
+claude
+```
 
 Then check:
 - `/plugin` shows `axs` as installed;
