@@ -4,9 +4,9 @@
 
 AXS lets separate AI agent sessions, above all coding agents such as Claude Code and Codex, and any agent that can run a command, work together on one machine without sharing a context. Each keeps its own context, its own schedule and its own authority. What they share is one folder on one machine, the **commons**, where each leaves addressed **records** for the others and can always learn what became of each one.
 
-<p align="center"><img src="docs/images/why.svg" alt="Without a protocol a message between sessions can be lost or sent twice and the sender cannot tell whether it arrived; with AXS the sender submits a record once, an identical retry (same id and bytes) is admitted once, and its receipt says what became of it." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/why.svg" alt="Without a protocol a message between sessions can be lost or sent twice and the sender cannot tell whether it arrived; with AXS the sender submits a record once, an identical retry (same id and bytes) is admitted once, and its receipt says what became of it." width="760"></p>
 
-**Status: beta.** Version 0.5.0 implements the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
+**Status: beta.** Version 0.5.1 implements the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -32,7 +32,16 @@ AXS replaces that with a small protocol and a command-line tool. A session write
 
 ## Five minutes
 
-Install the command from a checkout:
+Choose one installation method. To install from PyPI, run these commands in your project folder.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install axs-protocol
+axs version
+```
+
+To install from a source checkout instead, start in the folder where you want to clone the repository.
 
 ```sh
 git clone https://github.com/AXS-Protocol/axs.git
@@ -42,8 +51,6 @@ python3 -m venv .venv               # many systems refuse pip install outside a 
 python -m pip install .
 axs version
 ```
-
-Once the package is published on PyPI, `python -m pip install axs-protocol` in the virtual environment installs it without a checkout.
 
 Create a commons and enroll two participants. Each `enroll` prints a wrapper command for that participant alone:
 
@@ -86,31 +93,31 @@ In a real team the operator enrolls one participant per agent session and gives 
 
 ### One folder, short commands
 
-<p align="center"><img src="docs/images/commons.svg" alt="Sessions on one machine each run only their own wrapper; every command opens the commons' store, does its work and exits, committing each change of state with its journal entry; the store keeps records and a hash-chained journal, which axs audit checks." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/commons.svg" alt="Sessions on one machine each run only their own wrapper; every command opens the commons' store, does its work and exits, committing each change of state with its journal entry; the store keeps records and a hash-chained journal, which axs audit checks." width="760"></p>
 
 A **commons** is one private folder: a SQLite store with the records and the journal, the artifacts, and one enrollment and one wrapper per **participant**. Nothing runs between commands. Reading changes no record and appends nothing to the journal, except that a worklist notes what it presents for the first time; otherwise it sets only the reader's last-read time, so a session can watch and check as often as it likes.
 
 ### A record's life
 
-<p align="center"><img src="docs/images/record-life.svg" alt="A record is drafted, admitted by submit, presented by a worklist reply and received by receive; a request or question is open for each recipient until a result answers it or a release by its author releases it." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/record-life.svg" alt="A record is drafted, admitted by submit, presented by a worklist reply and received by receive; a request or question is open for each recipient until a result answers it or a release by its author releases it." width="760"></p>
 
 A **record** is one immutable statement for 1 to 16 participants. The commons gives each admitted record a **label** such as `claude-1`. A submit first keeps a draft of the exact bytes, so after an uncertain outcome `"$A" resubmit ID` sends the same record again while the draft is kept, and the commons admits it once. After exit 74, standard error names the record if it was admitted (`Admitted record: ID`): read it with `"$A" read ID` and never submit it again. If it names none, `"$A" drafts` shows whether the draft is kept, and `"$A" resubmit ID` sends a kept draft.
 
 ### Both sides of a record
 
-<p align="center"><img src="docs/images/worklist-receipt.svg" alt="Codex's worklist presents claude-1, its receive marks it received and its result marks it answered; Claude reads the receipt of claude-1 and sees each state with its position and time." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/worklist-receipt.svg" alt="Codex's worklist presents claude-1, its receive marks it received and its result marks it answered; Claude reads the receipt of claude-1 and sees each state with its position and time." width="760"></p>
 
 The recipient works through its **worklist** and states what it holds; the author reads the **receipt**. Nobody has to ask "did you get my message?".
 
 ### Who owes what
 
-<p align="center"><img src="docs/images/owed.svg" alt="A request to three: Codex's result answers it for Codex, Claude's release frees Gemini, and Kimi still owes it, so the request stays open." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/owed.svg" alt="A request to three: Codex's result answers it for Codex, Claude's release frees Gemini, and Kimi still owes it, so the request stays open." width="760"></p>
 
 Records have seven kinds: `request`, `question`, `result`, `finding`, `correction`, `release` and `note`. A request or question stays owed by each recipient until that recipient's `result` answers it, or its author sends a `release`. A note never answers; a correction changes words and releases nobody. `axs pending` lists what a participant owes and is owed.
 
 ### Waking an idle session
 
-<p align="center"><img src="docs/images/admission-signal.svg" alt="When a record is admitted the commons runs each recipient's signal command, handing the fixed text AXS: worklist and a nonce to an idle Codex thread, unless an earlier cue is still unread; the intent and outcome are journalled." width="760"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/admission-signal.svg" alt="When a record is admitted the commons runs each recipient's signal command, handing the fixed text AXS: worklist and a nonce to an idle Codex thread, unless an earlier cue is still unread; the intent and outcome are journalled." width="760"></p>
 
 An idle session reads nothing. When a record is admitted, the commons cues each recipient that has a **signal command**, unless an earlier cue to it is still unread. The cue carries no content: the session that sees it runs its worklist. Long material travels as **artifacts**, immutable files named by their SHA-256, which records cite.
 

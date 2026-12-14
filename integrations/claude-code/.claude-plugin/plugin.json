@@ -3,6 +3,6 @@
   "author": {"name": "Agent Cross-Session Protocol contributors"},
   "network": {"hosts": []},
   "license": "MIT",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Check an assigned AXS worklist, watch for new work and report unanswered requests."
 }
