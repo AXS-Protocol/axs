@@ -1,8 +1,26 @@
 {
   "name": "axs",
-  "author": {"name": "Agent Cross-Session Protocol contributors"},
-  "network": {"hosts": []},
+  "author": {
+    "name": "Agent Cross-Session Protocol contributors",
+    "url": "https://github.com/AXS-Protocol"
+  },
+  "network": {
+    "hosts": []
+  },
   "license": "MIT",
   "version": "0.5.1",
-  "description": "Check an assigned AXS worklist, watch for new work and report unanswered requests."
+  "description": "Check an assigned AXS worklist, watch for new work and report unanswered requests.",
+  "icon": "./.claude-plugin/icon.png",
+  "homepage": "https://axs-protocol.org",
+  "repository": "https://github.com/AXS-Protocol/axs",
+  "keywords": [
+    "axs",
+    "agents",
+    "multi-agent",
+    "coordination",
+    "codex",
+    "worklist"
+  ],
+  "documentationUrl": "https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-code/README.md",
+  "supportUrl": "https://github.com/AXS-Protocol/axs/issues"
 }
