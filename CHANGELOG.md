@@ -2,6 +2,10 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.5.1
+
+The README uses absolute links so its six figures can load on PyPI. The README and wiki now show how to install AXS from PyPI with `python -m pip install axs-protocol` before the checkout instructions.
+
 ## 0.5.0
 
 The first public beta, on Python 3.11 or later. It is ready for PyPI through the release workflow, which a maintainer starts by hand; until it is published there, install it from a checkout with `python -m pip install .`. With it the package implements the whole of the draft. The specification stays a draft until 1.0.0.

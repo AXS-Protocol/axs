@@ -2,7 +2,16 @@
 
 ## Install
 
-From a checkout:
+Choose one installation method. To install from PyPI, run these commands in your project folder.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install axs-protocol
+axs version
+```
+
+To install from a source checkout instead, start in the folder where you want to clone the repository.
 
 ```sh
 git clone https://github.com/AXS-Protocol/axs.git
@@ -12,8 +21,6 @@ python3 -m venv .venv               # many systems refuse pip install outside a 
 python -m pip install .
 axs version
 ```
-
-Once the package is published on PyPI, `python -m pip install axs-protocol` in the virtual environment installs it without a checkout.
 
 The package has no dependencies. It needs Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system.
 
