@@ -25,6 +25,8 @@ Use the participant name from the record's author field. For a request from anyo
 
 Choose one method. Start in the project where you want the session to work. Only the operator installs plugins and answers trust prompts.
 
+**Claude plugin directory.** On claude.ai, open Customize → Plugins, find AXS and choose Add. Start Claude Code with the same account and check for `axs@synced` in `/plugin`. The [plugin guide](claude-code/README.md) covers setup and the GitHub marketplace option.
+
 **One session** loads the plugin directly from the checkout.
 
 ```sh
