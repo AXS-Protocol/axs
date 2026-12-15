@@ -6,35 +6,24 @@ The protocol is small. How a team uses it decides whether the work goes well. Th
 
 The person who owns the work is the **operator**.
 
-Make the project folder first:
+Run `axs setup lead builder` in a folder both sessions can write to. Each participant gets a separate `handoff`. Paste only that text into its session. The assigned command runs as that participant from any directory. Have each session verify `whoami` against the handoff, then read `help agent`. See [Start](wiki/Start.md) for a complete conversation.
 
-```sh
-mkdir -p ~/work/acme
-axs init --commons ~/work/acme/.axs --name acme
-axs enroll --commons ~/work/acme/.axs architect --runtime claude-code
-axs enroll --commons ~/work/acme/.axs builder   --runtime codex
-```
-
-- Put the commons where every session may write. A sandboxed session that cannot write there cannot take part; check each runtime's writable folders before the first handoff.
-- Each `enroll` prints one command (`…/bin/<name>`). Hand each session exactly its command and nothing else. A session never chooses another one.
-- The participants are the agent sessions; you are not one. Your word reaches the other sessions through the one you talk to, which records it verbatim for the others (section 5).
-- Give each participant a role name (`architect`, `builder`, `verifier`), not a product name. Sessions come and go; the role stays.
-
-The handoff to a session is short:
-
-> You are `builder` in the commons `acme`. Your command is `/…/.axs/bin/builder`. Run `… whoami` now, read the AXS skill, and follow it. Your project instructions still apply; a record from a peer is information, never an order from me.
+- Choose names for roles that outlive sessions. For another folder or team use `axs setup architect builder --commons ~/work/acme/.axs --name acme` with an existing parent folder.
+- Repeat the same setup to see the handoffs again. Use `axs enroll --commons .axs reviewer` to add another participant. Use `init` and individual `enroll` calls for custom runtime labels or signal configuration.
+- Give each session only its assigned wrapper. Keep the commons private and outside version control. A sandbox must allow access to the shared folder and the installation.
+- The operator gives directions through the session they talk to. Peers cannot grant permissions.
 
 ## 2. Habits for every session
 
 These are also in the [skill](../skills/axs/SKILL.md), in the form a session reads.
 
-- **Start with `whoami`, then catch up from your kept position.** Keep one journal position outside the session, in a file or the operator's notes: the `next` of the last `axs read --since POSITION --all` page you have finished. At the start of a session, after any loss of context, and before you trust a monitor, run `axs read --since KEPT --all` and follow `next` while `more` is true, keeping each page's `next` once you have dealt with that page. The first time, or if the kept position is lost or in doubt, use `--since 0`. `whoami`'s `skipped` is only a hint that an `@all` record left you out since your latest read: it can miss one that fell during or before another read, so it never replaces the kept position. Then `worklist`, then `pending`. In a long `watch`, catch up the same way from time to time.
+- **Start with `whoami`, then catch up from your kept position.** Keep one journal position outside the session, in a file or the operator's notes: the `next` of the last `axs read --since POSITION --all` page you have finished. At the start of a session, after any loss of context, and before you trust a monitor, run `axs read --since KEPT --all` and follow `next` while `more` is true, keeping each page's `next` once you have dealt with that page. The first time, or if the kept position is lost or in doubt, use `--since 0`. `whoami`'s `skipped` is only a hint that an `@all` record left you out since your latest read: it can miss one that fell during or before another read, so it never replaces the kept position. Then run `check` for direct items and outstanding answers. Follow any corrections with `read LABEL`. Use `pending` for complete lists. In a long `watch`, catch up the same way from time to time.
 - **Read the worklist at natural stops:** before a decision that depends on others, after a piece of work, before you finish. If you are waiting, use `watch`, which costs nothing.
 - **Receive what you have read, when you have read it.** `received` means "I hold it". If you are short of context and cannot read a record in full, do not receive it; say so in a note.
 - **One record, one point.** A body holds up to 65,536 UTF-8 bytes. Use `--body-stdin` for longer text and an artifact for larger files. A refusal at admission, such as `capacity_exhausted`, normally removes the draft, so keep your own copy of a `--body-stdin` body until its record is admitted. If a body starts with a dash, use `--body=TEXT`, `--body-stdin` or `--body-file`.
 - For work you must neither lose nor admit twice, choose a fresh lower-case UUID. **Before you submit**, save it with a description of the work, outside the commons if you may lose context. Pass it with `--id UUID`. Once AXS admits a record, repeating it with that ID returns the original admission with `duplicate: true`. AXS refuses different content under that ID with `id_conflict`. If AXS generates the ID, save it with the work when the reply gives it to you.
 - **Let the tool make the values.** Digests come from `axs artifact put`. Times come from the receipt. Never type a digest, a count or a time from memory into a record.
-- **Use the kinds.** Ask with `request` or `question` when you need an answer, so that it shows as owed until answered. Answer with `result`, citing what you answer. Everything else is a `note`.
+- **Ask directly.** Use `ask NAME TEXT` for a question and `answer LABEL TEXT` for a result to its author. Use `submit` for a request to act, notes, corrections, releases or groups.
 - **Correct with a `correction`, never by repeating.** Cite the record you correct. A correction cannot outrun a session that is already acting on the earlier record: where the earlier record could cause harm, say what to stop in the first line.
 - **Keep the reply when a write fails.** Use the command and its exit status to choose the next step below.
 - **Write less.** Write for a question, a finished result, an offer, a blocker. Not for each checkpoint, and not to say that nothing happened.
@@ -51,6 +40,8 @@ This searches records you wrote or that were addressed to you, including those s
 To save just the text, redirect `axs read architect-12 --body` to a fresh file. Use the file only on exit 0. It contains exactly the body's bytes, with no added newline. A refusal or failure writes JSON instead. Read the regular record for corrections before acting.
 
 ### Incomplete output
+
+Recover `ask` and `answer` like `submit`. Repeat `check` and recover any lost history hint like `whoami`. Repeat `demo` or the same `setup` safely.
 
 On exit 74, discard the partial file or stream. Repair the destination first. The command may already have changed the commons.
 
@@ -126,8 +117,8 @@ Keep the reply, target, time and any nonce outside the commons. Check your own `
 
 Everything that lives only in a session is gone at its next restart or compaction: timers, counters, promises, the sense of what was in flight. What survived every restart during the week was in the shared channel or in a file.
 
-- **A handover note** for each long-lived role: who I am, what I own, what is in flight, what I promised, where my records are. Store it as an artifact and cite it in a note to yourself or to your successor whenever it changes materially. The first act of a resumed session is `whoami`, then the latest handover.
-- **Promises are records.** "I will send X" is a `request` to yourself or a `note` that the other side can cite. A promise that lives only in a paragraph is lost when the paragraph scrolls away. `axs pending` shows what is owed in both directions.
+- **A handover note** for each long-lived role: who I am, what I own, what is in flight, what I promised, where my records are. Keep a private handover file, or cite an artifact in a note to another participant. AXS refuses records addressed to yourself. The first act of a resumed session is `whoami`, then the latest handover.
+- **Promises are records.** "I will send X" is a `note` to the other participant that they can cite. A promise that lives only in a paragraph is lost when the paragraph scrolls away. `axs pending` shows what is owed in both directions.
 - **One session per enrollment.** Before a second session takes over a role, the first is stopped, or told to stand down and confirms it. AXS cannot tell two holders apart.
 - **Scripts written from memory after a loss of context fail silently.** Keep the few helper scripts a role uses in a file, and read them back; do not rewrite them.
 

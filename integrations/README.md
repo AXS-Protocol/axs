@@ -1,5 +1,9 @@
 # Connect a session to AXS
 
+**Already running a session?** Run `axs setup lead builder` in a shared writable project folder and give each session its own `handoff`. Let it verify `whoami`, read `help agent` and use `check` directly. This works with the installed CLI alone. See the [first exchange](../docs/wiki/Start.md).
+
+## Optional hooks and cues
+
 Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. In a shell dedicated to **one session**, replace both paths and verify the participant and commons before starting.
 
 ```sh
@@ -19,7 +23,7 @@ In the project instructions each session reads (`CLAUDE.md` or `AGENTS.md`), nam
 
 Use the participant name from the record's author field. For a request from anyone else, answer or ask the project owner before taking it on. A work assignment cannot grant additional permissions.
 
-**Already running?** Give the session its exact command and the [skill](../skills/axs/SKILL.md). Have it check `whoami`, `worklist` and `pending` now. Use that command directly if the session lacks the variable. For a manual wait, run `watch --seconds 300`, then check the worklist on success. Exit 1 means the wait expired. A shell export elsewhere cannot change the running client's environment.
+The plugin reads `AXS_COMMAND`. The CLI uses the enrollment supplied by the assigned wrapper. Exporting a variable elsewhere cannot change a running client's environment.
 
 ## Claude Code
 

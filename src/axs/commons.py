@@ -275,6 +275,30 @@ class SubmitRequest:
 
 @_operation("submit")
 def submit(ctx: Context, request: SubmitRequest) -> Success:
+    """Submit the exact record requested by the caller."""
+    return _submit(ctx, request)
+
+
+@_operation("submit")
+def answer(
+    ctx: Context, reference: str, body: str | None, data: bytes | None, record_id: str | None
+) -> Success:
+    """Resolve the immutable cause before using the ordinary result admission path."""
+    with _store(ctx, writable=False) as opened, opened.reading():
+        _verify(opened, ctx)
+        cause = _found(opened, reference)
+    request = SubmitRequest(
+        to=cause.author,
+        kind=v.KIND_RESULT,
+        causes=(cause.id,),
+        body=body,
+        body_bytes=data,
+        record_id=record_id,
+    )
+    return _submit(ctx, request)
+
+
+def _submit(ctx: Context, request: SubmitRequest) -> Success:
     """Make a draft, keep it durably, and ask the commons to admit it.
 
     Causes and @all need one snapshot before drafting. Explicit recipients without
@@ -611,14 +635,25 @@ def _draft_entry(draft_id: str, data: bytes) -> JsonObject:
 @_operation("worklist")
 def worklist(ctx: Context, limit_text: str | None) -> Success:
     """Return the oldest unreceived records and record their first presentation."""
+    return _worklist(ctx, limit_text, attention=False)
+
+
+@_operation("check")
+def check(ctx: Context, limit_text: str | None) -> Success:
+    """Show the worklist and outstanding obligations in one store snapshot."""
+    return _worklist(ctx, limit_text, attention=True)
+
+
+def _worklist(ctx: Context, limit_text: str | None, *, attention: bool) -> Success:
     with _store(ctx, writable=True) as opened:
         with opened.reading():
             name = _verify(opened, ctx)
             limit = _limit(limit_text, v.WORKLIST_DEFAULT, v.WORKLIST_MAX)
             items = _worklist_page(opened, name, limit)
-            reply = None if _fresh(items) else _worklist_reply(opened, name, items, {})
+            bound = limit if attention else None
+            reply = None if _fresh(items) else _worklist_reply(ctx, opened, name, items, {}, bound)
         if reply is None:
-            reply = _present(ctx, opened, name, limit)
+            reply = _present(ctx, opened, name, limit, bound)
     _touch_last_read(ctx, name)
     return Success(reply)
 
@@ -657,7 +692,7 @@ def _fresh(items: list[tuple[store.WorkItem, JsonObject]]) -> list[str]:
     return [item.record.id for item, _ in items if item.state == v.STATE_ADMITTED]
 
 
-def _present(ctx: Context, opened: Store, name: str, limit: int) -> JsonObject:
+def _present(ctx: Context, opened: Store, name: str, limit: int, bound: int | None) -> JsonObject:
     """Read the worklist again in a write transaction and record the first presentations."""
     with opened.writing():
         _verify(opened, ctx)
@@ -666,11 +701,16 @@ def _present(ctx: Context, opened: Store, name: str, limit: int) -> JsonObject:
         at_ms = ctx.clock()
         if fresh:
             opened.present(name, fresh, at_ms)
-        return _worklist_reply(opened, name, items, dict.fromkeys(fresh, at_ms))
+        return _worklist_reply(ctx, opened, name, items, dict.fromkeys(fresh, at_ms), bound)
 
 
 def _worklist_reply(
-    opened: Store, name: str, items: list[tuple[store.WorkItem, JsonObject]], fresh: dict[str, int]
+    ctx: Context,
+    opened: Store,
+    name: str,
+    items: list[tuple[store.WorkItem, JsonObject]],
+    fresh: dict[str, int],
+    bound: int | None,
 ) -> JsonObject:
     """Build the worklist reply; ``fresh`` gives the time of each first presentation."""
     listed: list[JsonValue] = []
@@ -684,10 +724,53 @@ def _worklist_reply(
                 "position": row.position,
                 "admitted_at_ms": row.at_ms,
                 "presented_at_ms": presented,
-                "corrected_by": _corrected_by(opened, row),
+                **_corrections(opened, row, bound),
             }
         )
-    return {"items": listed, "remaining": opened.unreceived_count(name) - len(items)}
+    reply = _attention(ctx, opened, name, bound) if bound is not None else {}
+    reply["items"] = listed
+    reply["remaining"] = opened.unreceived_count(name) - len(items)
+    return reply
+
+
+def _corrections(opened: Store, row: RecordRow | store.AskRow, bound: int | None) -> JsonObject:
+    labels = opened.citing_labels(
+        row.id, v.KIND_CORRECTION, row.author, limit=-1 if bound is None else bound + 1
+    )
+    if bound is not None and len(labels) > bound:
+        return {"corrected_by": [*labels[:bound]], "more_corrections": True}
+    return {"corrected_by": [*labels]}
+
+
+def _attention(ctx: Context, opened: Store, name: str, bound: int) -> JsonObject:
+    """A summary never presents an item, including a correction or an earlier obligation."""
+    due: list[JsonValue] = []
+    waiting: list[JsonValue] = []
+    for row in opened.owed_by(name):
+        due.append({"label": row.label, "author": row.author, **_corrections(opened, row, bound)})
+        if len(due) == bound:
+            break
+    for ask in opened.owed_to(name):
+        waiting.append({"label": ask.record.label, "waiting_on": list(ask.waiting_on)})
+        if len(waiting) == bound:
+            break
+    commons_id, commons_name = opened.commons_identity()
+    reply: JsonObject = {
+        "participant": name,
+        "commons": {"id": commons_id, "name": commons_name},
+        "position": opened.head()[0],
+        "scope": "direct",
+        "history_checked": False,
+        "drafts": len(enrollment.draft_ids(ctx.folder, name)),
+        "owed_by_me": opened.owed_by_count(name),
+        "owed_to_me": opened.owed_to_count(name),
+        "due": due,
+        "waiting": waiting,
+    }
+    missed = _skipped(opened, {name: enrollment.last_read_ms(ctx.folder, name)})
+    if name in missed:
+        reply["skipped"] = missed[name]
+    return reply
 
 
 def _record_json(row: RecordRow) -> JsonObject:
@@ -703,11 +786,6 @@ def _record_json(row: RecordRow) -> JsonObject:
             COMMITTED_NO,
             f"The stored bytes of record {row.label} do not parse: {error}",
         ) from error
-
-
-def _corrected_by(opened: Store, row: RecordRow) -> list[JsonValue]:
-    """Labels, in admission order, of corrections by the record's author that cite it."""
-    return [*opened.citing_labels(row.id, v.KIND_CORRECTION, row.author)]
 
 
 @_operation("receive")
@@ -922,7 +1000,7 @@ def _read_record(opened: Store, reference: str) -> JsonObject:
     return {
         "record": stored,
         "label": row.label,
-        "corrected_by": _corrected_by(opened, row),
+        **_corrections(opened, row, None),
         "receipt": found,
     }
 
@@ -951,7 +1029,7 @@ def _read_records(opened: Store, name: str, request: ReadRequest) -> JsonObject:
                     "label": row.label,
                     "position": row.position,
                     "admitted_at_ms": row.at_ms,
-                    "corrected_by": _corrected_by(opened, row),
+                    **_corrections(opened, row, None),
                 }
             )
         following = row.position
@@ -1285,6 +1363,7 @@ def init(
     clock: Callable[[], int] = now_ms,
     *,
     progress: Progress | None = None,
+    participants: tuple[str, ...] = (),
 ) -> Success | Refusal:
     """Create a commons in an empty or absent folder."""
     target = _absolute_path(folder, "--commons", v.INVALID_ARGUMENT)
@@ -1306,8 +1385,16 @@ def init(
     staging = enrollment.stage_commons(target, identity)
     try:
         store.create(staging, commons_id, name, created_at_ms)
+        if participants:
+            with enrollment.folder(staging) as fd:
+                enrollment.write_durably(fd, ".gitignore", b"*\n", enrollment.PRIVATE_FILE)
+            for participant in participants:
+                _enroll(
+                    Context(staging, Progress()), participant, v.RUNTIME_UNSPECIFIED, None, target
+                )
         enrollment.publish_commons(staging, Publication(target, commons_id), progress or Progress())
     except RefusalError as error:
+        enrollment.discard_staging(staging)
         return error.refusal
     except BaseException:
         enrollment.discard_staging(staging)
@@ -1318,6 +1405,12 @@ def init(
 @_operation("enroll")
 def enroll(ctx: Context, name: str, runtime: str, command_text: str | None) -> Success:
     """Enroll one more participant: enrollment file, folders, wrapper and journal event."""
+    return _enroll(ctx, name, runtime, command_text, ctx.folder)
+
+
+def _enroll(
+    ctx: Context, name: str, runtime: str, command_text: str | None, target: str
+) -> Success:
     _check(rules.check_name_argument(name))
     _check(rules.check_text_argument(runtime, "--runtime"))
     command = _signal_command(command_text)
@@ -1333,7 +1426,8 @@ def enroll(ctx: Context, name: str, runtime: str, command_text: str | None) -> S
             "key": key,
         }
         path = enrollment.write_enrollment(ctx.folder, name, document)
-        wrapper = enrollment.write_wrapper(ctx.folder, name, commons_name, path)
+        final_path = os.path.join(target, enrollment.ENROLLMENTS, f"{name}.json")
+        wrapper = enrollment.write_wrapper(ctx.folder, name, commons_name, final_path)
         opened.enroll(name, runtime, rules.key_digest(key), command, ctx.clock())
     return Success({"participant": name, "enrollment": path, "command": wrapper})
 

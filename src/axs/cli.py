@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from contextlib import suppress
 from typing import Any, NoReturn
 
-from axs import __version__, commons, rules
+from axs import __version__, commons, guidance, onboarding, rules
 from axs import vocabulary as v
 from axs.outcome import (
     COMMITTED_NO,
@@ -47,14 +47,14 @@ class _Parser(argparse.ArgumentParser):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs, add_help=False, allow_abbrev=False)
-        self.add_argument("--help", action="help", help="show this command's usage")
+        self.add_argument("-h", "--help", action="help", help="show this command's usage")
 
     def print_help(self, file: Any = None) -> NoReturn:
-        raise HelpRequestedError(self.format_help().rstrip())
+        raise HelpRequestedError(self.prog, self.format_usage())
 
     def error(self, message: str) -> NoReturn:
         """Raise the error instead of printing it and exiting."""
-        raise UsageError(f"{self.prog}: {message}")
+        raise UsageError(f"{self.prog}: {message}. Try {self.prog} --help.")
 
 
 class _Once(argparse.Action):
@@ -96,18 +96,29 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(argv: list[str], *, progress: Progress | None = None) -> Ending:
     """Run one command line and return how it ended."""
     try:
+        if not argv:
+            argv = ["--help"]
+        if argv == ["--version"]:
+            argv = ["version"]
         if argv[:1] == ["help"]:
             topic = argv[1:]
             if len(topic) > 1 and topic not in (["artifact", "put"], ["artifact", "get"]):
                 raise UsageError("axs help: expected a command or artifact action")
-            if topic in (["--help"], ["help"]):
+            if len(topic) == 1 and topic[0] in guidance.GUIDES:
+                return Success(
+                    {
+                        "help": "Run each command below with your assigned participant path.",
+                        "steps": [*guidance.GUIDES[topic[0]]],
+                    }
+                )
+            if topic in (["--help"], ["-h"], ["help"]):
                 topic = []
             if topic and topic[0].startswith("-"):
                 raise UsageError("axs help: expected a command")
             argv = [*topic, "--help"]
         args = _parser().parse_args(argv)
     except HelpRequestedError as help_text:
-        return Success({"help": str(help_text)})
+        return Success(guidance.describe(*help_text.args))
     except UsageError as error:
         return Usage(str(error))
     return _dispatch(args, progress or Progress())
@@ -212,8 +223,13 @@ def _participant(args: argparse.Namespace, progress: Progress) -> commons.Contex
         return commons.Context.for_enrollment(str(args.enrollment), progress)
     path = os.environ.get(ENROLLMENT_VARIABLE)
     if not path:
+        if args.command_name in ("status", "audit"):
+            raise UsageError(
+                f"Run axs {args.command_name} --commons DIR or use your assigned command."
+            )
         raise UsageError(
-            f"axs {args.command_name}: a participant command needs --enrollment FILE "
+            f"axs {args.command_name}: use your assigned participant command. "
+            "A participant command needs --enrollment FILE "
             f"or the environment variable {ENROLLMENT_VARIABLE}"
         )
     return commons.Context.for_enrollment(path, progress, source=ENROLLMENT_VARIABLE)
@@ -239,6 +255,36 @@ def _either(args: argparse.Namespace, progress: Progress) -> commons.Context:
 def _version(args: argparse.Namespace, progress: Progress) -> Ending:
     """``axs version``."""
     return Success({"axs": v.PROTOCOL, "version": __version__})
+
+
+def _demo(args: argparse.Namespace, progress: Progress) -> Ending:
+    return onboarding.demo()
+
+
+def _setup(args: argparse.Namespace, progress: Progress) -> Ending:
+    ctx = commons.Context.for_commons(".axs" if args.commons is None else args.commons, progress)
+    return onboarding.setup(
+        ctx, "team" if args.name is None else args.name, (args.first, *args.others)
+    )
+
+
+def _message(args: argparse.Namespace, progress: Progress) -> Ending:
+    if args.command_name == "ask" and (
+        not args.target or "," in args.target or args.target == "@all"
+    ):
+        raise UsageError("axs ask needs one name. Use submit --to for a group.")
+    ctx = _participant(args, progress)
+    data = _read_stdin() if args.body_stdin else None
+    if args.command_name == "answer":
+        return commons.answer(ctx, args.target, args.body, data, args.id)
+    request = commons.SubmitRequest(
+        args.target, v.KIND_QUESTION, body=args.body, body_bytes=data, record_id=args.id
+    )
+    return commons.submit(ctx, request)
+
+
+def _check(args: argparse.Namespace, progress: Progress) -> Ending:
+    return commons.check(_participant(args, progress), args.limit)
 
 
 def _whoami(args: argparse.Namespace, progress: Progress) -> Ending:
@@ -362,7 +408,10 @@ def _check_read_form(args: argparse.Namespace) -> None:
             raise UsageError(f"{prefix} --all goes with --since, not with --exchange")
         return
     if args.since is None:
-        raise UsageError(f"{prefix} give RECORD, --exchange RECORD or --since POSITION")
+        raise UsageError(
+            f"{prefix} give RECORD, --exchange RECORD or --since POSITION. "
+            "For a search start with read --since 0. Add --all for shared history."
+        )
 
 
 def _pending(args: argparse.Namespace, progress: Progress) -> Ending:
@@ -429,6 +478,20 @@ def _parser() -> _Parser:
         return sub
 
     command("version", _version, participant=False)
+    command("demo", _demo, participant=False)
+    setup = command("setup", _setup, participant=False)
+    _add_commons(setup, required=False)
+    setup.add_argument("--name", action=_Once, metavar="NAME")
+    setup.add_argument("first", metavar="NAME")
+    setup.add_argument("others", nargs="+", metavar="NAME")
+    for verb, target in (("ask", "NAME"), ("answer", "RECORD")):
+        message = command(verb, _message)
+        message.add_argument("target", metavar=target)
+        body = message.add_mutually_exclusive_group(required=True)
+        body.add_argument("body", nargs="?", metavar="TEXT")
+        body.add_argument("--body-stdin", action="store_true")
+        message.add_argument("--id", action=_Once, metavar="UUID")
+    command("check", _check).add_argument("--limit", action=_Once, metavar="N")
     command("whoami", _whoami)
     _add_submit(command("submit", _submit))
     command("resubmit", _resubmit).add_argument("draft", metavar="ID")

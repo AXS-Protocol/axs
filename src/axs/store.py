@@ -724,12 +724,14 @@ class Store:
         )
         return tuple(_str(row[0]) for row in rows)
 
-    def citing_labels(self, record_id: str, kind: str, author: str) -> list[str]:
+    def citing_labels(
+        self, record_id: str, kind: str, author: str, *, limit: int = -1
+    ) -> list[str]:
         """Return the labels, in admission order, of ``author``'s records of ``kind`` citing one."""
         rows = self._rows(
             "SELECT r.label FROM causes AS c JOIN records AS r ON r.id = c.record_id "
-            "WHERE c.cause_id = ? AND r.kind = ? AND r.author = ? ORDER BY r.position",
-            (record_id, kind, author),
+            "WHERE c.cause_id = ? AND r.kind = ? AND r.author = ? ORDER BY r.position LIMIT ?",
+            (record_id, kind, author, limit),
         )
         return [_str(row[0]) for row in rows]
 

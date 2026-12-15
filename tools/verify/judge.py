@@ -361,7 +361,12 @@ OUTPUT_LOST = 74
 
 def asks_body(full: Sequence[str]) -> bool:
     """`axs read RECORD --body`: the command whose success prints the body alone."""
-    return bool(full) and full[0] == "read" and "--body" in full and "--help" not in full
+    return (
+        bool(full)
+        and full[0] == "read"
+        and "--body" in full
+        and not {"-h", "--help"}.intersection(full)
+    )
 
 
 def not_json(constant: str) -> None:
@@ -425,7 +430,11 @@ RESUBMIT = re.compile(
 
 def resubmit_named(full: Sequence[str], failure: object) -> list[str]:
     """Section 10: after exit 4, a submission's next names axs resubmit or axs read, its id only."""
-    if not full or full[0] not in ("submit", "resubmit") or not isinstance(failure, dict):
+    if (
+        not full
+        or full[0] not in ("submit", "resubmit", "ask", "answer")
+        or not isinstance(failure, dict)
+    ):
         return []
     text = str(failure.get("next"))
     hints = RESUBMIT.findall(text) + READ_HINT.findall(text)

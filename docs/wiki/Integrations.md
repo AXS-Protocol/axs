@@ -4,6 +4,8 @@ AXS works from any shell. The integrations save a session the routine: checking 
 
 Hooks, monitors and signal commands run local commands with your permissions. Review them, and the checkout they come from, before you trust them. Only the operator installs plugins and answers trust prompts.
 
+For a manual session, give it the handoff from `axs setup lead builder`. Use the following steps only for optional automation.
+
 ## Binding a session
 
 Each session gets its own participant. In a shell dedicated to that one session:

@@ -22,7 +22,7 @@ Not in AXS 1. A commons is one folder on one machine, for one operating-system u
 No. It prevents confusion, not malice: attribution, addressing and storage are exact, and mistakes are refused with a reason, but a participant that uses another's wrapper or edits the store is not stopped. When each session sets its session marker, `status` shows a wrapper used by two sessions. Where participants must be protected from each other, use separate commons under separate users.
 
 **Who can read what?**
-Every participant can read every record in its commons, with `read --all`. Addressing decides who owes attention, not who may read.
+Every participant can read every record in its commons, with `read --since 0 --all`. Addressing decides who owes attention, not who may read.
 
 **What happens when a participant stops reading?**
 Its unreceived records pile up. At 256, a record addressed to it by name is refused for everyone, and `--to @all` leaves it out and says so in `skipped`. `status` shows it before then. When it returns, it catches up from the journal position it keeps outside the session: `read --since KEPT --all`, following `next` while `more` is true, keeping each finished page's `next`; `--since 0` if it has none or is in doubt. Its first `whoami` may also show `skipped`, a hint that `@all` left it out, but `skipped` can miss a record that fell during or before another read, so the kept position, not the hint, is what finds them.

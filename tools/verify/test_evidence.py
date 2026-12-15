@@ -35,6 +35,7 @@ from tools.verify.evidence import (
     skipped_lines,
     status_count_lines,
     still_owed_lines,
+    types_of,
 )
 from tools.verify.evidence import main as evidence_main_loud
 from tools.verify.sweeps import ROOT
@@ -253,6 +254,26 @@ class CountsAndInheritedCalls(unittest.TestCase):
             rows = accounting([status_at(0, 10), *calls, status_at(30, position)])
             verdicts[position - 10] = rows[0]["verdict"]
         return verdicts
+
+    def test_shortcuts_account_for_the_same_events_as_their_long_forms(self) -> None:
+        view = listing("b", 2, 10, shown("r", 5))
+        view.full = ["check"]
+        self.assertEqual(events_of(view), (1, 1))
+        self.assertEqual(types_of(view), {"record.presented": (1, 1)})
+        view.full = ["setup", "a", "b"]
+        view.obj = {"created": True, "participants": [{}, {}]}
+        self.assertEqual(events_of(view), (3, 3))
+        self.assertEqual(
+            types_of(view), {"commons.created": (1, 1), "participant.enrolled": (2, 2)}
+        )
+        view.obj["created"] = False
+        self.assertEqual(events_of(view), (0, 0))
+        for command in ("ask", "answer"):
+            view.full = [command, "target", "body"]
+            view.obj = {"duplicate": False}
+            self.assertEqual(events_of(view), (1, 1))
+            view.obj["duplicate"] = True
+            self.assertEqual(events_of(view), (0, 0))
 
     def test_a_presentation_shared_by_two_worklists_is_one_event(self) -> None:
         both = [listing("b", 2, 10, shown("r", 5)), listing("b", 3, 11, shown("r", 5))]

@@ -17,7 +17,7 @@ FORMAT = 1
 COMMANDS = frozenset(
     {"audit", "await", "discard", "drafts", "enroll", "init", "pending", "read", "receipt"}
     | {"receive", "resubmit", "set-signal", "signal", "status", "submit", "version", "watch"}
-    | {"whoami", "worklist", "artifact"}
+    | {"whoami", "worklist", "artifact", "demo", "setup", "ask", "answer", "check", "help"}
 )
 SOURCES = frozenset({"worker", "observer", "check", "operator"})
 REQUIRED = ("participant", "argv", "start_ms", "end_ms")
@@ -30,19 +30,20 @@ TIMES = (
 )
 OPEN_END_MS = 2**53
 OPEN_NAME = re.compile(r"(\d+)-(.+)-[0-9a-f]{32}\.json")
-ADMITTING = frozenset({"submit", "resubmit"})
-WRITES = frozenset({"init", "enroll", "set-signal", "signal", "artifact"}) | ADMITTING
+ADMITTING = frozenset({"submit", "resubmit", "ask", "answer"})
+WRITES = frozenset({"init", "setup", "enroll", "set-signal", "signal", "artifact"}) | ADMITTING
 FIXED = {"init": 1, "enroll": 1, "signal": 2, "set-signal": 1, "artifact get": 0, "help": 0}
 QUIET = ("refusal:", "failure:", "usage", "not_yet")
 EXITS = {"ok": {0, 1}, "refusal": {2}, "usage": {64}}
 LOST = 74
 BY_EXIT = {0: "success", 1: "not_yet", 2: "refusal:?", 3: "failure:?", 4: "unknown:?", 64: "usage"}
-PRESENTING = frozenset({"worklist", "receive"})
-LISTED = {"worklist": "items", "receive": "received", "drafts": "drafts"}
+VIEWS = frozenset({"worklist", "check"})
+PRESENTING = VIEWS | {"receive"}
+LISTED = {"worklist": "items", "check": "items", "receive": "received", "drafts": "drafts"}
 CUED = {"queued": 2, "failed": 2, "skipped": 0, "not_sent": 0}
 SENT = ("queued", "failed")
-READING = frozenset({"whoami", "worklist", "watch", "read", "pending"})
-OPERATOR = frozenset({"init", "enroll", "set-signal"})
+READING = frozenset({"whoami", "worklist", "check", "watch", "read", "pending"})
+OPERATOR = frozenset({"init", "setup", "enroll", "set-signal"})
 SHOWN = 8
 KINDS = {
     "init": "commons.created",
@@ -50,6 +51,7 @@ KINDS = {
     "set-signal": "participant.signal_set",
     "artifact put": "artifact.stored",
     "worklist": "record.presented",
+    "check": "record.presented",
     "receive": "record.received",
 }
 FINDINGS = {
@@ -451,7 +453,11 @@ def replied(found: Observation, reply: dict[str, Any]) -> int | None:
         return cued(reply.get("signals", {}))
     if found.command in ADMITTING or label(found) == "artifact put":
         return 0 if reply.get("duplicate") else 1
-    if found.command == "worklist":
+    if found.command == "setup":
+        people = reply.get("participants")
+        total = 1 + len(people) if isinstance(people, list) else None
+        return 0 if reply.get("created") is False else total
+    if found.command in VIEWS:
         return int(bool(presented(found)))
     if found.command == "receive":
         received = reply.get("received", [])
@@ -481,7 +487,7 @@ def counts(between: list[Observation]) -> list[int | None]:
     found: list[int | None] = []
     for o in between:
         c = events(o)
-        if o.command == "worklist" and c == 1:
+        if o.command in VIEWS and c == 1:
             keys = {(o.participant, at) for at in presented(o)}
             c = len(keys - shown)
             shown |= keys
@@ -543,6 +549,8 @@ def typed(found: Observation, count: int | None) -> Counter[str] | None:
         signals = (found.reply or {}).get("signals", {})
         sent = sum(1 for outcome in signals.values() if outcome in SENT)
         return Counter({"record.admitted": 1, "signal.intended": sent, "signal.outcome": sent})
+    if found.command == "setup":
+        return Counter({"commons.created": 1, "participant.enrolled": count - 1})
     if label(found) == "signal":
         return Counter({"signal.intended": 1, "signal.outcome": 1})
     kind = KINDS.get(label(found))
@@ -645,7 +653,8 @@ def refused(between: list[Observation], edge: set[int]) -> Counter[tuple[str, st
             continue
         if o.outcome == "refusal:not_enrolled" or not keeps_marker(o):
             continue
-        kept[(str(o.participant), f"{label(o)} {o.outcome[8:]}")] += 1
+        command = "submit" if o.command in {"ask", "answer"} else label(o)
+        kept[(str(o.participant), f"{command} {o.outcome[8:]}")] += 1
     return kept
 
 
@@ -993,7 +1002,7 @@ def shown_at(observations: list[Observation]) -> dict[tuple[str, str], int]:
     """The earliest presentation time each worklist reply shows, per participant and record."""
     first: dict[tuple[str, str], int] = {}
     for o in observations:
-        if o.command != "worklist" or o.reply is None:
+        if o.command not in VIEWS or o.reply is None:
             continue
         for item in o.reply.get("items", []):
             record = item.get("record") if isinstance(item, dict) else None

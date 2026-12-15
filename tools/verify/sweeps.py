@@ -382,6 +382,15 @@ def sweep_paths(src: Path) -> str:
         fresh = itertools.count()
         templates: dict[str, Callable[[], Template]] = {
             "version": lambda: Template([], participant=False),
+            "demo": lambda: Template([], participant=False),
+            "setup": lambda: Template(
+                ["one", "two"],
+                {"--commons": str(base / f"new-{next(fresh)}"), "--name": "x"},
+                participant=False,
+            ),
+            "check": lambda: Template([]),
+            "ask": lambda: Template(["alpha", "x"]),
+            "answer": lambda: Template(["alpha-1", "x"]),
             "whoami": lambda: Template([]),
             "submit": lambda: Template([], {"--to": "alpha", "--kind": "note", "--body": "x"}),
             "resubmit": lambda: Template(["00000000-0000-4000-8000-000000000000"]),
