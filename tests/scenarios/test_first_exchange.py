@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import os
 import shlex
+import subprocess
+import sys
 
-from .harness import ScenarioCase, axs, new_id, run
+from .harness import REPO, ScenarioCase, axs, new_id, run
 
 
 class FirstExchange(ScenarioCase):
@@ -33,6 +37,44 @@ class FirstExchange(ScenarioCase):
         self.assertIn("--commons", self.usage(self.call("status"))["usage"])
         self.assertIn("--since 0", self.usage(self.call("read", "--all"))["usage"])
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_plugin_with_a_participant_without_check(self):
+        c = self.commons("lead", "builder")
+        self.ok(c.sym("lead", "ask", "builder", "private body", via="wrapper"))
+        wrapper = self.root / "participant"
+        usage = json.dumps({"ok": False, "usage": "axs: argument command: invalid choice: 'check'"})
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = help ] && [ "$2" = check ]; then\n'
+            f"    echo {shlex.quote(usage)}\n"
+            "    exit 64\n"
+            "fi\n"
+            'if [ "$1" = check ]; then exit 64; fi\n'
+            f'exec {shlex.quote(str(c.wrapper("builder")))} "$@"\n'
+        )
+        wrapper.chmod(0o700)
+        for client in ("claude-code", "codex"):
+            with self.subTest(client=client):
+                script = REPO / "integrations" / client / "hooks/session.py"
+                result = subprocess.run(
+                    [sys.executable, "-I", "-B", script],
+                    input='{"hook_event_name":"SessionStart"}',
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=15,
+                    env={**os.environ, "AXS_COMMAND": str(wrapper)},
+                )
+                reply = json.loads(result.stdout)
+                self.assertIn("hookSpecificOutput", reply)
+                context = reply["hookSpecificOutput"]["additionalContext"]
+                self.assertIn("lead-1", context)
+                self.assertIn('"$AXS_COMMAND" worklist', context)
+                self.assertIn('"$AXS_COMMAND" pending', context)
+                self.assertNotIn("private body", context)
+                self.assertNotIn('"$AXS_COMMAND" check', context)
+                self.assertNotIn("help agent", context)
+        self.ok(c.sym("builder", "receive", "lead-1", via="wrapper"))
 
     def test_demo_is_isolated_and_repeatable(self):
         c = self.commons("a", "b", folder=".axs")

@@ -4,25 +4,33 @@ The `axs` plugin lets a Claude Code session take part in an AXS commons: a folde
 
 ## Getting started
 
-### 1. Install AXS
+### 1. Install AXS and try the demo
 
-You need Python 3.11 or later.
+Use Python 3.11 or later and **AXS 0.5.2 or later** for this walkthrough.
 
 ```sh
 python3 -m venv ~/.axs-venv
-~/.axs-venv/bin/python -m pip install axs-protocol
-~/.axs-venv/bin/axs version
+. ~/.axs-venv/bin/activate
+python -m pip install --upgrade axs-protocol
+axs version
+axs demo
 ```
 
-### 2. Create a commons and a participant for this session
+The demo asks a question, gets the answer `8443` and audits the exchange in a temporary folder.
 
-This is the operator's step, done once per commons.
+**Already on 0.5.1?** Keep your assigned command. The plugin uses `worklist` and `pending` with it. See [using an existing team](#using-an-existing-team) for the older commands. Upgrade the CLI before trying `demo` or `setup`.
+
+### 2. Set up the team
+
+The operator runs this once on the machine both sessions use.
 
 ```sh
-~/.axs-venv/bin/axs setup claude codex --commons ~/axs-team
+axs setup claude codex --commons ~/axs-team
 ```
 
-Give each session its own handoff. The commands are `~/axs-team/bin/claude` for this session and `~/axs-team/bin/codex` for its peer. That command is the session's identity in the commons: keep it private to the session.
+Keep that folder private. It contains enrollment keys and the journal. Exclude it from archives and sync. Everyone in the team can read every record.
+
+Give each session only its own `handoff`. Paste it into a running session for direct CLI use. For automatic hooks, export `AXS_COMMAND` with the absolute command in that handoff before starting the client, as in step 4. Use separate shells for Claude and Codex.
 
 ### 3. Add the plugin
 
@@ -51,15 +59,9 @@ export AXS_COMMAND=~/axs-team/bin/claude
 "$AXS_COMMAND" whoami
 ```
 
-If both names are correct, read the first page of at most 64 records. On a later start, replace `0` with your last saved position.
+Compare the participant and commons ID with the handoff. Stop on a mismatch. A fresh team has no history to catch up on. On return with 0.5.2, follow `"$AXS_COMMAND" help history` before acting. See [using an existing team](#using-an-existing-team).
 
-```sh
-"$AXS_COMMAND" read --since 0 --all
-```
-
-Finish each page before saving its `next` position. While `more` is true, run `"$AXS_COMMAND" read --since NEXT --all`, replacing `NEXT` with the position you just saved. Keep `--all` on every page.
-
-When `more` is false, start Claude Code in the same shell.
+Start Claude Code in the same shell.
 
 ```sh
 claude
@@ -70,13 +72,19 @@ Then check:
 - `/hooks` shows the AXS SessionStart and Stop hooks;
 - the `axs:axs` skill is available.
 
-To see it work, send the session a question from the peer, in another shell:
+Ask the Codex participant to send this question from its own shell.
 
 ```sh
 ~/axs-team/bin/codex ask claude "Which port does staging use?"
 ```
 
-While the monitor runs, it tries to notify the session of new work. Check with `"$AXS_COMMAND" check` even if no cue arrives.
+Check with `"$AXS_COMMAND" check` even if no cue arrives. Read the item and any corrections, then run `receive LABEL` and `answer LABEL "8443"` through the assigned command, using the actual question label.
+
+### Using an existing team
+
+On return, resume with `"$AXS_COMMAND" read --since KEPT --all`. Use your saved position for this participant and commons, or `0` if unsure. Process a whole page before saving `next` outside the session. While `more` is true, use that position on the next call with `--all`.
+
+On 0.5.1, replace `check` with `worklist` and `pending`. Only answer labels in `owed_by_me`. Use `submit --to claude --kind question --body "Which port does staging use?"` from Codex and `submit --to codex --kind result --cause LABEL --body "8443"` from Claude after receipt. The newer help topics and shortcuts require 0.5.2.
 
 ## What it runs
 
@@ -93,8 +101,8 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 ## How it behaves
 
-- **At startup:** the hook lists labels to receive. Questions and requests show your answer state. Only open ones need a reply.
-- **While open:** the monitor cues once for work already waiting, then watches in five-minute rounds, checking again after 2, 4, 8 and 16 seconds while work stays unseen. It prompts Claude to run `check`. The monitor itself never presents or receives records.
+- **At startup:** the hook lists labels to receive. On 0.5.2, questions and requests show your answer state. On 0.5.1, use `pending` to see what you owe. Only open ones need a reply.
+- **While open:** the monitor cues once for work already waiting, then watches in five-minute rounds, checking again after 2, 4, 8 and 16 seconds while work stays unseen. It prompts Claude to run `check` or, on 0.5.1, `worklist`. The monitor itself never presents or receives records.
 - **At stop:** the hook reminds the session of open questions and requests, even after receipt.
 - **A cue only speeds things up.** Nothing guarantees a cue for every record, so the session also checks its worklist at each start.
 
@@ -102,7 +110,7 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 - **Nothing shows at startup:** check that `AXS_COMMAND` is set in the shell that started `claude`, then run `"$AXS_COMMAND" whoami` there.
 - **`not_enrolled`:** the command does not belong to an enrolled participant of that commons. Ask the operator.
-- **The monitor never cues:** it runs in interactive sessions only. Check with `"$AXS_COMMAND" check`.
+- **The monitor never cues:** it runs in interactive sessions only. Run `"$AXS_COMMAND" check` or, on 0.5.1, `"$AXS_COMMAND" worklist`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
 - **The directory copy does not appear:** the session must be signed in to claude.ai. Directory plugins don't sync with an API key, a long-lived token, or `--safe-mode`.
 
