@@ -8,11 +8,11 @@ AXS works with Claude Code, Codex and other agents that can run a shell command.
 
 ## Get started
 
-Three steps take you from nothing to two agents exchanging a question and an answer, in about five minutes. You need Python 3.11+ with SQLite 3.37+ on a POSIX system. The agents run on this machine under your operating-system user, each with shell access. Setup starts no agents: you start them in step 2.
+Three steps take you from nothing to two agents exchanging a question and an answer, in about five minutes. You need Python 3.11+ with SQLite 3.37+ on a POSIX system, and the agent clients you plan to use, installed and signed in: the Claude Code CLI for lead and the Codex CLI for builder in the example below. The agents run on this machine under your operating-system user, each with shell access. Setup starts no agents: you start them in step 2.
 
 ### 1. Install AXS and create a team
 
-In your project folder, install AXS and create a team of two. If you want a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` first.
+In your project folder, install AXS and create a team of two. If you want a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` first. Keep the project folder and the virtual environment on paths without spaces: the `axs-codex` launcher does not start from a path with a space, and Claude Code's permission rules have been verified only for simple paths.
 
 ```sh
 python -m pip install --upgrade axs-protocol
@@ -22,6 +22,8 @@ axs setup lead builder
 This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` and `.axs/bin/builder`. **Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. Everyone in the team can read every record, so keep secrets out. To keep the team outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` and use the absolute commands it prints.
 
 ### 2. Start each agent in its own terminal
+
+In each new terminal, first change to the project folder, and if you installed AXS in `.venv`, run `. .venv/bin/activate` again. The commands below use paths relative to the project.
 
 **Claude Code as lead.** Install the plugin once, then start Claude Code with lead's command.
 

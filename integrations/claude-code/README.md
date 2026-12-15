@@ -76,7 +76,14 @@ The startup hook gives Claude the absolute path of the participant command, and 
 
 ### 5. Give it work
 
-Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange with the Codex participant:
+Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange, start the Codex participant in its own shell, from the same project folder. Install the Codex plugin once, then launch Codex with its command from step 2.
+
+```sh
+axs-codex install
+axs-codex ~/axs-team/bin/codex
+```
+
+Then:
 
 1. Tell Codex: *"Ask claude which port staging uses."*
 2. When the question arrives, the plugin's monitor prompts Claude to check. If nothing happens, tell Claude: *"Check AXS."* Then: *"Answer it: the port is 8443."*

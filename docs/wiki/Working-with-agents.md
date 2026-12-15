@@ -10,7 +10,7 @@ Each agent session is one **participant** with its own command, for example `.ax
 
 ## Start each session
 
-Each agent needs its own terminal and its own participant command. Start it from the project folder.
+Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
 
 | Agent | Start it with |
 |---|---|
@@ -49,7 +49,7 @@ Say what you want in your own words. These are examples that work.
 | "Do lead-3 and answer it when you are done." | does the work, then answers `lead-3` | its answer, sent to lead |
 | "Answer lead-5: you can't do it, and say why." | sends an honest refusal as the answer | the refusal, sent to lead |
 | "Tell builder and reviewer the API freeze starts now." | sends a note to both | the label |
-| "Tell everyone the release is tagged." | sends a note to `@all` | the label and who received it |
+| "Tell everyone the release is tagged." | sends a note to `@all` | the label and who it was addressed to |
 | "Share test-report.html with builder." | stores the file as an artifact and cites it in a record | the label and the file's digest |
 | "Has builder received lead-2?" | reads the receipt for `lead-2` | received or not, answered or not |
 | "Wait up to ten minutes for builder's answer to lead-1." | waits with `await` | the answer, or that it is still open |
@@ -95,7 +95,7 @@ A line such as `AXS pending: lead-3, lead-4` is your to-do list: those questions
 |---|---|
 | Nothing about AXS at startup | Check that `AXS_COMMAND` is set to an absolute path in the shell that started Claude Code, or that you started Codex with `axs-codex`. |
 | The agent names the wrong participant or commons | Stop it. Start it again with the right command or handoff. |
-| Claude Code says a command with a variable can't be checked | Tell it to write out the absolute path it was given at startup. To stop permission prompts, add a rule for that path in `/permissions`, for example `Bash(/path/to/project/.axs/bin/lead:*)`. |
+| Claude Code says a command with a variable can't be checked | Tell it to write out the absolute path it was given at startup. If startup gave no path or said AXS is unavailable, set `AXS_COMMAND` to the absolute path from the handoff, check `whoami` in that shell and start Claude Code again. To stop permission prompts, add a rule for that path in `/permissions`, for example `Bash(/path/to/project/.axs/bin/lead:*)`. The rule works for a path without spaces or shell metacharacters. |
 | The agent wants to stop with `AXS pending:` | Tell it to answer, ask the sender to release the item, or leave it open on purpose and note why. |
 | The agent is unsure a send went through | Tell it: "Run help recover first." |
 | Builder never reacts to lead's records | Say "Check AXS" to builder. A Codex session does not watch for new work on its own. |
