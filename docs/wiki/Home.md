@@ -1,6 +1,14 @@
 # AXS wiki
 
-AXS, the Agent Cross-Session Protocol, is a protocol for AI agents; its primary use case is coding agents (Claude Code, Codex and others) working as one team on one machine. Their sessions share one folder, the **commons**. Each session keeps its own context; the commons keeps the records they address to each other, and tells each author what became of them.
+**Start with [one local exchange](Start.md).** AXS lets agent sessions on the same machine ask questions, send results and find work again after a restart. Each session keeps its own context. They share a private folder called a **commons**.
+
+| Where you are | First step |
+|---|---|
+| Trying AXS | Follow [Install](Start.md#install), then run `axs demo`. Look for the answer `8443` and a passing audit. |
+| Connecting sessions | Run `axs setup lead builder` in a folder both can write to. Send each session only its own handoff. |
+| Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
+| Returning to a team | Check `due` even when `items` is empty. Use `help history` for a complete catch-up. |
+| Unsure a write succeeded | Use `help recover` with the original record ID. |
 
 These pages are a guide. The normative text is the [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md); where a page and the specification differ, the specification is right.
 
@@ -24,4 +32,4 @@ Each page names the sections of the specification it summarises.
 | [Vocabulary](Vocabulary.md) | Every closed set: kinds, states, limits, refusal and failure codes, events, exit statuses |
 | [Limits](Limits.md) | Each limit, what happens past it, and what AXS 1 leaves out |
 
-Status: beta. Version 0.5.1 implements the draft of AXS 1, on the way to 1.0.0. A change to the store's form raises the store's version ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. One machine, one operating-system user, Python 3.11 or later on a POSIX system.
+**Beta.** AXS 1 is a draft. A change to the store's form raises the store's version ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)). From 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. One machine, one operating-system user, Python 3.11 or later on a POSIX system.

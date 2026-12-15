@@ -11,9 +11,10 @@ Summarises [section 12](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1
 | Refs of a record | 8 | refused `invalid_record` |
 | Unreceived records per recipient | 256 | a record naming that recipient is refused `capacity_exhausted`; `--to @all` leaves it out |
 | Artifact | 8 MiB | refused `artifact_too_large` |
-| Worklist reply | 8 records by default, 64 at most | `remaining` counts the rest |
+| `check` items or `worklist` reply | 8 records by default, 64 at most | `remaining` counts the rest |
+| `check` summaries | the same limit independently for `due`, `waiting` and each `corrected_by` list | use `pending` for all obligations and `read LABEL` when `more_corrections` is true |
 | Read reply | 64 records | follow `next` while `more` is true |
-| Bodies in one worklist or read reply | 262,144 bytes, and at least one record | the reply stops early; read on |
+| Bodies in one `check`, `worklist` or `read` reply | 262,144 bytes, and at least one record | the reply stops early; read on |
 | `await`, `watch` | 600 seconds | `--seconds 601` is refused `invalid_argument` |
 | `axs signal` to one participant | once a minute, counted from the latest cue by anyone | refused `signal_too_soon` |
 | A signal command | 30 seconds | outcome `unknown` |
