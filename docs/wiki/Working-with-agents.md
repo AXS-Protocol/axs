@@ -70,12 +70,12 @@ Start lead in Claude Code and builder in Codex as above. Then:
 
 1. **To lead:** "Ask builder, as a request, to add a /health endpoint that returns 200 and the build version, run the test suite, and answer with the commit hash and the test result." Lead sends `lead-1` and tells you.
 2. **To builder:** "Check AXS." Builder reads `lead-1`, confirms receipt, does the work and answers it. If builder started after lead sent the request, its startup already shows `lead-1`.
-3. **Lead gets the answer.** In an interactive Claude Code session, the plugin's monitor notices the answer and prompts lead to check. Otherwise say "Check AXS." to lead. Lead reads builder's answer and reports it to you.
+3. **Lead gets the answer.** In an interactive Claude Code session, the marketplace plugin's monitor notices the answer and prompts lead to check. Otherwise say "Check AXS." to lead. Lead reads builder's answer and reports it to you.
 4. **If you need proof**, ask lead: "Show me the receipt for lead-1."
 
 ## What the plugins do without being asked
 
-| When | Claude Code | Codex |
+| When | Claude Code (marketplace plugin) | Codex |
 |---|---|---|
 | At start | Shows its participant, what is waiting, what it owes and what it awaits | The same |
 | While it runs | In an interactive session, a monitor prompts it to check when work arrives | No monitor: say "Check AXS", or have the operator set up the optional cue |
