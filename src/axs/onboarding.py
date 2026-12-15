@@ -13,13 +13,18 @@ from axs import commons, enrollment, rules, store
 from axs import vocabulary as v
 from axs.canonical import CanonicalError, JsonObject, JsonValue, parse
 from axs.outcome import COMMITTED_NO, FailureError, Progress, Refusal, RefusalError, Success
+from axs.record import is_uuid
 
 
 def _binding(root: Path, team: str, name: str, opened: store.Store) -> bool:
     path = root / enrollment.ENROLLMENTS / f"{name}.json"
     if not stat.S_ISREG(path.lstat().st_mode):
         return False
-    claim = enrollment.read_claim(str(path))
+    try:
+        claim = enrollment.read_claim(str(path))
+    except RefusalError:
+        # An unproven file is a setup conflict, not a participant login attempt.
+        return False
     if (
         claim is None
         or claim.name != name
@@ -61,6 +66,24 @@ def _identity(folder: str) -> JsonValue:
             os.close(fd)
 
 
+def _team_id(identity: JsonValue, team: str) -> str | None:
+    if not isinstance(identity, dict):
+        return None
+    claimed = identity.get("id")
+    created = identity.get("created_at_ms")
+    if (
+        isinstance(identity.get("axs"), bool)
+        or identity.get("axs") != v.PROTOCOL
+        or identity.get("name") != team
+        or not isinstance(created, int)
+        or isinstance(created, bool)
+        or not isinstance(claimed, str)
+        or not is_uuid(claimed)
+    ):
+        return None
+    return claimed
+
+
 def _existing(ctx: commons.Context, team: str, names: tuple[str, ...]) -> str | None:
     """Verify what the operator would hand out, without invoking a local program."""
     root = Path(ctx.folder)
@@ -70,22 +93,18 @@ def _existing(ctx: commons.Context, team: str, names: tuple[str, ...]) -> str | 
                 return None
         if not stat.S_ISREG((root / store.DATABASE).lstat().st_mode):
             return None
-        identity = _identity(ctx.folder)
+        claimed = _team_id(_identity(ctx.folder), team)
+        if claimed is None:
+            return None
         with (
             closing(store.Store.open(ctx.folder, ctx.progress, writable=False)) as opened,
             opened.reading(),
         ):
             commons_id, actual = opened.commons_identity()
             if (
-                not isinstance(identity, dict)
-                or identity.get("axs") != v.PROTOCOL
-                or identity.get("id") != commons_id
-                or identity.get("name") != team
-                or actual != team
-            ):
-                return None
-            if {row.name for row in opened.participants()} == set(names) and all(
-                _binding(root, team, name, opened) for name in names
+                (commons_id, actual) == (claimed, team)
+                and {row.name for row in opened.participants()} == set(names)
+                and all(_binding(root, team, name, opened) for name in names)
             ):
                 return commons_id
     except (OSError, CanonicalError):

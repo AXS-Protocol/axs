@@ -51,7 +51,7 @@ class Monitor(unittest.TestCase):
 
         def cue(message, *, flush):
             self.assertTrue(flush)
-            self.assertEqual(message, 'AXS: run "$AXS_COMMAND" worklist')
+            self.assertEqual(message, 'AXS: run "$AXS_COMMAND" check')
             self.cues.append(self.now)
             self.calls_at_cue.append(self.calls[-1])
 

@@ -24,9 +24,10 @@ class FirstExchange(ScenarioCase):
             self.assertIn("help", self.ok(self.call("help", topic)))
         for topic in ("agent", "check"):
             guide = str(self.ok(self.call("help", topic)))
-            self.assertIn("due", guide)
+            self.assertIn("my_answer", guide)
+            self.assertIn("in due", guide)
+            self.assertIn("still owe", guide)
             self.assertIn("empty", guide)
-        self.assertIn("my_answer", str(self.ok(self.call("help", "agent"))))
         self.assertIn("at least two", str(self.ok(self.call("help", "setup"))))
         self.usage(self.call("help", "unknown"))
         self.assertIn("--commons", self.usage(self.call("status"))["usage"])
@@ -195,3 +196,34 @@ class FirstExchange(ScenarioCase):
         self.assertEqual(
             [item["label"] for item in self.ok(c.sym("b", "check"))["items"]], ["a-3", "a-4"]
         )
+
+    def test_short_help_is_an_exact_option_and_literal_text_survives(self):
+        c = self.commons("a", "b")
+        before = c.head()
+        for who, verb, target in (("a", "ask", "b"), ("b", "answer", "a-1")):
+            self.usage(c.sym(who, verb, target, "-hello"))
+            self.assertIn("help", self.ok(c.sym(who, verb, target, "-h")))
+        self.assertEqual(c.head(), before)
+        for text in ("-hello", "-h", "--help"):
+            question = self.ok(c.sym("a", "ask", "b", "--", text, via="wrapper"))["record"]
+            self.assertEqual(c.read_record("b", question["label"])["record"]["body"], text)
+            answer = self.ok(c.sym("b", "answer", question["label"], "--", text, via="wrapper"))[
+                "record"
+            ]
+            self.assertEqual(c.read_record("a", answer["label"])["record"]["body"], text)
+
+    def test_setup_refuses_a_truncated_enrollment_as_a_conflict(self):
+        c = self.bare(".axs")
+        args = ("setup", "a", "b")
+        self.ok(self.call(*args))
+        c.initialised = True
+        before = c.head()
+        path = c.dir / "enrollments" / "a.json"
+        data = path.read_bytes()
+        try:
+            path.write_bytes(data[:6])
+            self.refusal(self.call(*args), "commons_exists")
+            self.assertEqual(path.read_bytes(), data[:6])
+        finally:
+            path.write_bytes(data)
+        self.assertEqual(before, c.head())

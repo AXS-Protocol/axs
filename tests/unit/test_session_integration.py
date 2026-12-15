@@ -71,6 +71,19 @@ class SessionIntegration(unittest.TestCase):
             finally:
                 os.killpg(watch.pid, signal.SIGTERM)
 
+    def test_start_distinguishes_receipt_from_an_answer(self):
+        self.team.submit("author", "reader", "question", "private words")
+        self.team.ok_as("reader", "answer", "author-1", "private words")
+        self.env["PLUGIN_ROOT"] = str(CODEX)
+        for hooks in (CODEX / "hooks/hooks.json", CLAUDE / "hooks/hooks.json"):
+            with self.subTest(hooks=hooks):
+                start = self.hook(hooks, "SessionStart")
+                context = start["hookSpecificOutput"]["additionalContext"]
+                self.assertIn("To receive: author-1 (answered)", context)
+                self.assertIn("Answers you owe: 0", context)
+                self.assertNotIn("Worklist:", context)
+        self.assertEqual(self.team.ok_as("reader", "whoami")["worklist"], 1)
+
     def test_lost_startup_reply_gives_full_catch_up(self):
         lost = Path(self.team.temporary) / "lost"
         lost.write_text("#!/bin/sh\nprintf partial\nexit 74\n")
@@ -135,17 +148,13 @@ class SessionIntegration(unittest.TestCase):
             try:
                 self.team.submit("author", "reader", "question", "private words")
                 self.assertTrue(select.select([watch.stdout], [], [], 10)[0])
-                self.assertEqual(
-                    watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" worklist'
-                )
+                self.assertEqual(watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" check')
                 self.assertEqual(self.team.ok_as("reader", "watch", "--seconds", "0")["new"], 1)
                 self.team.ok_as("reader", "worklist")
                 self.team.ok_as("reader", "receive", "author-1")
                 self.team.submit("author", "reader", "note", "private words")
                 self.assertTrue(select.select([watch.stdout], [], [], 5)[0])
-                self.assertEqual(
-                    watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" worklist'
-                )
+                self.assertEqual(watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" check')
             finally:
                 os.killpg(watch.pid, signal.SIGTERM)
         start = self.hook(hooks, "SessionStart", source="compact")

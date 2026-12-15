@@ -6,6 +6,7 @@ import argparse
 import dataclasses
 import json
 import os
+import shlex
 import sys
 from collections.abc import Callable, Sequence
 from contextlib import suppress
@@ -47,7 +48,7 @@ class _Parser(argparse.ArgumentParser):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs, add_help=False, allow_abbrev=False)
-        self.add_argument("-h", "--help", action="help", help="show this command's usage")
+        self.add_argument("--help", action="help", help="show this command's usage")
 
     def print_help(self, file: Any = None) -> NoReturn:
         raise HelpRequestedError(self.prog, self.format_usage())
@@ -116,7 +117,10 @@ def run(argv: list[str], *, progress: Progress | None = None) -> Ending:
             if topic and topic[0].startswith("-"):
                 raise UsageError("axs help: expected a command")
             argv = [*topic, "--help"]
-        args = _parser().parse_args(argv)
+        # A registered short flag lets argparse treat -hello as a cluster starting with -h.
+        stop = argv.index("--") if "--" in argv else len(argv)
+        options = ["--help" if arg == "-h" else arg for arg in argv[:stop]]
+        args = _parser().parse_args([*options, *argv[stop:]])
     except HelpRequestedError as help_text:
         return Success(guidance.describe(*help_text.args))
     except UsageError as error:
@@ -157,10 +161,10 @@ def _publication_failure(error: BaseException, publication: Publication) -> Fail
         (
             f"Publication failed ({exception_cause(error)}). "
             f"Before continuing, compare the staged ID {publication.commons_id} "
-            "with the id in commons.json. A match means this init took effect. "
-            "A different ID means another init created the commons in that folder."
+            "with commons.id in status or the id in commons.json. A match means this "
+            "command took effect. A different ID means another commons is in that folder."
         ),
-        next=f"Check the id in {os.path.join(publication.target, 'commons.json')!r}.",
+        next=f"axs status --commons {shlex.quote(publication.target)}",
         position=error.failure.position if isinstance(error, FailureError) else None,
     )
 
