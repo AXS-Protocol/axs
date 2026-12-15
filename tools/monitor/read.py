@@ -211,7 +211,7 @@ def observe(call: str, entry: dict[str, Any]) -> Observation:
     command = (
         named if named in COMMANDS else next((a for a in entry["argv"] if a in COMMANDS), None)
     )
-    raw = command == "read" and "--body" in entry["argv"] and entry.get("exit") == 0
+    raw = command == "read" and entry.get("exit") == 0 and requests_body(entry["argv"])
     inherited = entry.get("stdout_inherited") is True
     found = Observation(
         call=call,
@@ -273,9 +273,19 @@ def ending(reply: dict[str, Any] | None, status: int) -> tuple[str, list[str]]:
     return outcome, notes
 
 
+def options(argv: list[str]) -> list[str]:
+    """Exclude literal arguments, including bodies that look like flags."""
+    return argv[: argv.index("--")] if "--" in argv else argv
+
+
+def requests_body(argv: list[str]) -> bool:
+    flags = options(argv)
+    return "--body" in flags and not {"-h", "--help"}.intersection(flags)
+
+
 def raw_body(found: Observation) -> bool:
     """Whether the call is a successful ``read --body``, whose output is the body, never a reply."""
-    return found.command == "read" and "--body" in found.argv and found.exit == 0
+    return found.command == "read" and found.exit == 0 and requests_body(found.argv)
 
 
 def classify(found: Observation) -> None:
@@ -322,8 +332,8 @@ def malformed(command: str | None, reply: dict[str, Any]) -> bool:
 
 
 def helped(reply: dict[str, Any]) -> bool:
-    """Whether a reply is exactly a successful help text."""
-    return set(reply) == {"ok", "help"} and reply["ok"] is True and isinstance(reply["help"], str)
+    """Help may also include examples, purpose and steps."""
+    return reply.get("ok") is True and isinstance(reply.get("help"), str)
 
 
 def record_ids(reply: dict[str, Any]) -> list[str]:
@@ -747,7 +757,9 @@ def status_intervals(observations: list[Observation]) -> list[dict[str, Any]]:
 
 def keeps_marker(found: Observation) -> bool:
     """Whether the call's events count under its session marker: a participant command's do."""
-    return found.command not in OPERATOR and "--commons" not in found.argv
+    return found.command not in OPERATOR and not any(
+        arg == "--commons" or arg.startswith("--commons=") for arg in options(found.argv)
+    )
 
 
 def markers_of(

@@ -361,11 +361,12 @@ OUTPUT_LOST = 74
 
 def asks_body(full: Sequence[str]) -> bool:
     """`axs read RECORD --body`: the command whose success prints the body alone."""
+    flags = full[: full.index("--")] if "--" in full else full
     return (
-        bool(full)
-        and full[0] == "read"
-        and "--body" in full
-        and not {"-h", "--help"}.intersection(full)
+        bool(flags)
+        and flags[0] == "read"
+        and "--body" in flags
+        and not {"-h", "--help"}.intersection(flags)
     )
 
 
@@ -470,6 +471,9 @@ def submitted_id(full: Sequence[str]) -> str | None:
     index = 1
     while index < len(full):
         arg = full[index]
+        if arg == "--":
+            positional.extend(full[index + 1 :])
+            break
         if arg.startswith("--id="):  # the store keeps and names an id in lower case
             return arg.split("=", 1)[1].lower()
         if arg == "--id" and index + 1 < len(full):

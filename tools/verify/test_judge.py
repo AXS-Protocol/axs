@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tools.monitor.read import keeps_marker, observe
 from tools.verify.judge import (
     Axs,
     Ledger,
@@ -109,6 +110,26 @@ class Framing(unittest.TestCase):
         upper = "0B6F4A52-2C37-4D47-9A51-3C8FB1D0E4A1"
         for full in (["submit", f"--id={upper}"], ["submit", "--id", upper], ["resubmit", upper]):
             self.assertEqual(submitted_id(full), upper.lower(), full)
+
+    def test_literal_options_are_not_evidence_of_a_marker_override_or_id(self) -> None:
+        self.assertIsNone(submitted_id(["ask", "b", "--", f"--id={ID}"]))
+        self.assertEqual(submitted_id(["resubmit", "--", ID]), ID)
+        self.assertEqual(submitted_id(["ask", "b", "--id", ID, "--", "--id=body"]), ID)
+        self.assertTrue(asks_body(["read", "--body", "--", "-h"]))
+        self.assertFalse(asks_body(["read", "--", "--body"]))
+
+    def test_monitor_distinguishes_expanded_help_and_literal_option_text(self) -> None:
+        entry = {"participant": "b", "start_ms": 1, "end_ms": 2, "exit": 0}
+        help_text = json.dumps({"ok": True, "help": "usage", "steps": ["read"]})
+        help_call = observe("test", dict(entry, argv=["axs", "check", "-h"], stdout=help_text))
+        self.assertEqual((help_call.outcome, help_call.notes), ("success", []))
+        args = ["axs", "answer", "a-1", "--", "--commons"]
+        body = observe("test", dict(entry, argv=args, stdout='{"ok":true}'))
+        self.assertTrue(keeps_marker(body))
+        operator = observe(
+            "test", dict(entry, argv=["axs", "status", "--commons=x"], stdout='{"ok":true}')
+        )
+        self.assertFalse(keeps_marker(operator))
 
     def test_a_non_string_code_is_a_framing_failure_not_a_crash(self) -> None:
         refusal = {"ok": False, "refusal": {"code": [], "detail": "x"}}
