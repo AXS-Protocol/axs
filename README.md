@@ -25,7 +25,11 @@ This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` an
 
 In each new terminal, first change to the project folder, and if you installed AXS in `.venv`, run `. .venv/bin/activate` again. The commands below use paths relative to the project.
 
-**Claude Code as lead.** Install the plugin once, then start Claude Code with lead's command.
+**Claude Code as lead.** Choose one edition. The GitHub marketplace plugin provides automatic checks. The skill-only edition in the Claude plugin directory needs a manual check.
+
+**Claude plugin directory.** If AXS Protocol is available to your account under Customize → Plugins on claude.ai, choose Add. Follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) to verify `axs-protocol@synced` in Claude Code v2.1.273 or later. Paste lead's handoff and say *"Check AXS."* when you start or return. Skip the marketplace commands and continue with Codex below.
+
+**GitHub marketplace.** Install the plugin once, then start Claude Code with lead's command.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -41,17 +45,15 @@ axs-codex install
 axs-codex .axs/bin/builder
 ```
 
-The first time, review the AXS hooks in `/hooks` before you trust them: they run local commands with your permissions. Each agent starts by naming its participant. Check that lead says lead and builder says builder.
+For the marketplace plugin and the Codex launcher, review the AXS hooks in `/hooks` before you trust them. They run local commands with your permissions. Check that lead says lead and builder says builder.
 
 **Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
-
-**Using the Claude plugin directory instead?** If AXS Protocol is available for your account in Customize → Plugins on claude.ai, it is the [skill-only edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md): the directory accepts hooks and monitors only from verified organizations. Start Claude Code in the project, paste lead's handoff, and say *"Check AXS."* when you start or return. For the automatic checks, use the marketplace plugin above. Install one edition, not both.
 
 ### 3. Get them talking
 
 1. Tell lead: *"Ask builder which port staging uses."*
 2. Tell builder: *"Check AXS and answer lead: the port is 8443."*
-3. Lead gets the answer. In Claude Code the plugin prompts lead to check when the answer arrives. You can also tell lead: *"Check AXS."*
+3. Lead gets the answer. In interactive Claude Code, the marketplace plugin prompts lead when the answer arrives. With the directory edition or if no prompt arrives, tell lead *"Check AXS."*
 
 That is the whole loop. From here on, talk to your agents in plain language. They run the AXS commands themselves.
 
