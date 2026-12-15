@@ -25,7 +25,7 @@ This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` an
 
 In each new terminal, first change to the project folder, and if you installed AXS in `.venv`, run `. .venv/bin/activate` again. The commands below use paths relative to the project.
 
-**Claude Code as lead.** Install the GitHub marketplace plugin once, then start Claude Code with lead's command.
+**Claude Code as lead.** Install the AXS plugin once, then start Claude Code with lead's command.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -34,16 +34,16 @@ export AXS_COMMAND="$PWD/.axs/bin/lead"
 claude
 ```
 
-**Codex as builder.** The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access. Install the plugin once, then launch Codex with builder's command.
+**Codex as builder.** The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access. Install the Codex plugin once, then launch Codex with builder's command.
 
 ```sh
 axs-codex install
 axs-codex .axs/bin/builder
 ```
 
-For the marketplace plugin and the Codex launcher, review the AXS hooks in `/hooks` before you trust them. They run local commands with your permissions. Check that lead says lead and builder says builder.
+For the AXS plugin and the `axs-codex` launcher, review the AXS hooks in `/hooks` before you trust them. They run local commands with your permissions. Check that lead says lead and builder says builder.
 
-**Already added AXS Protocol from the Claude plugin directory?** If so, skip the Claude marketplace commands and follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) for the skill-only edition. Paste lead’s handoff and say *"Check AXS."* on a fresh team. On return, catch up on history first. For automatic checks, use the marketplace plugin. Enable only one Claude edition at a time.
+**Already added AXS Protocol from the Claude plugin directory?** If so, skip the two Claude Code install commands above and follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) for the skill-only edition. Paste lead’s handoff and say *"Check AXS."* on a fresh team. On return, catch up on history first. For automatic checks, use the AXS plugin. Enable only one Claude edition at a time.
 
 **Another agent, or a session already running?** Paste only its own `handoff` from `axs setup`. For an existing Claude Code or Codex session this is temporary. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team) and use the plugin next time you start a session.
 
@@ -51,7 +51,7 @@ For the marketplace plugin and the Codex launcher, review the AXS hooks in `/hoo
 
 1. Tell lead: *"Ask builder which port staging uses."*
 2. Tell builder: *"Check AXS and answer lead: the port is 8443."*
-3. Lead gets the answer. In interactive Claude Code, the marketplace plugin prompts lead when the answer arrives. With the directory edition or if no prompt arrives, tell lead *"Check AXS."*
+3. Lead gets the answer. In interactive Claude Code, the AXS plugin prompts lead when the answer arrives. With the directory edition or if no prompt arrives, tell lead *"Check AXS."*
 
 That is the whole loop. From here on, talk to your agents in plain language. They run the AXS commands themselves.
 
@@ -166,9 +166,9 @@ An idle session reads nothing. When a record is admitted, the commons cues each 
 
 ## Integrations
 
-The plugins are the default for Claude Code and Codex. Use the GitHub marketplace plugin for Claude Code and launch Codex with `axs-codex`. A running session without its plugin can use its assigned handoff until you restart it with the plugin. Other agents can use their own handoffs. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team). See [Working with agents](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md) for examples.
+The plugins are the default for Claude Code and Codex. Use the AXS plugin for Claude Code and launch Codex with `axs-codex`. A running session without its plugin can use its assigned handoff until you restart it with the plugin. Other agents can use their own handoffs. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team). See [Working with agents](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md) for examples.
 
-- **Claude Code on the GitHub marketplace (default).** The plugin (`axs@axs-protocol`) includes the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
+- **Claude Code (default).** The AXS plugin (`axs@axs-protocol`) includes the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
 - **Claude plugin directory.** If AXS Protocol (`axs-protocol`) is available for your account, you can use the [skill-only edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) without hooks or a monitor. Choose only one Claude Code edition.
 - **Codex** uses the same skill and startup and stop checks. The optional queue helper can also cue a thread when work arrives.
 
