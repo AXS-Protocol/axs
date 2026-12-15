@@ -86,10 +86,13 @@ class FirstExchange(ScenarioCase):
                 self.assertIn("hookSpecificOutput", reply)
                 context = reply["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("lead-1", context)
-                self.assertIn('"$AXS_COMMAND" worklist', context)
-                self.assertIn('"$AXS_COMMAND" pending', context)
+                command = shlex.quote(str(self.root / "participant"))
+                self.assertIn(
+                    f"Run {command} worklist for items and {command} pending for", context
+                )
+                self.assertNotIn("$AXS_COMMAND", context)
                 self.assertNotIn("private body", context)
-                self.assertNotIn('"$AXS_COMMAND" check', context)
+                self.assertNotIn(" check for direct work", context)
                 self.assertNotIn("help agent", context)
         self.ok(c.sym("builder", "receive", "lead-1", via="wrapper"))
 
