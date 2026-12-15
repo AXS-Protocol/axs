@@ -32,7 +32,8 @@ class StoreIdentity(unittest.TestCase):
             self.assertEqual([col[0] for col in waiting.description], [*fields, "recipient"])
             page = conn.execute(store._SELECT_WORKLIST, ("bob", "admitted", "presented", 8))
             self.assertEqual(
-                [col[0] for col in page.description], [*record, "state", "presented_at_ms"]
+                [col[0] for col in page.description],
+                [*record, "state", "presented_at_ms", "asking", "answered_position"],
             )
 
     def test_identity_and_layout(self) -> None:

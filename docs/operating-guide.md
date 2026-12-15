@@ -8,6 +8,7 @@ The person who owns the work is the **operator**.
 
 Run `axs setup lead builder` in a folder both sessions can write to. Each participant gets a separate `handoff`. Paste only that text into its session. The assigned command runs as that participant from any directory. Have each session verify `whoami` against the handoff, then read `help agent`. See [Start](wiki/Start.md) for a complete conversation.
 
+- Keep the folder private. The local `.gitignore` covers Git only. Exclude the keys and journal from container builds, archives and sync, or use `--commons DIR` outside the project.
 - Choose names for roles that outlive sessions. For another folder or team use `axs setup architect builder --commons ~/work/acme/.axs --name acme` with an existing parent folder.
 - Repeat the same setup to see the handoffs again. Use `axs enroll --commons .axs reviewer` to add another participant. Use `init` and individual `enroll` calls for custom runtime labels or signal configuration.
 - Give each session only its assigned wrapper. Keep the commons private and outside version control. A sandbox must allow access to the shared folder and the installation.
@@ -23,6 +24,7 @@ These are also in the [skill](../skills/axs/SKILL.md), in the form a session rea
 - **One record, one point.** A body holds up to 65,536 UTF-8 bytes. Use `--body-stdin` for longer text and an artifact for larger files. A refusal at admission, such as `capacity_exhausted`, normally removes the draft, so keep your own copy of a `--body-stdin` body until its record is admitted. If a body starts with a dash, use `--body=TEXT`, `--body-stdin` or `--body-file`.
 - For work you must neither lose nor admit twice, choose a fresh lower-case UUID. **Before you submit**, save it with a description of the work, outside the commons if you may lose context. Pass it with `--id UUID`. Once AXS admits a record, repeating it with that ID returns the original admission with `duplicate: true`. AXS refuses different content under that ID with `id_conflict`. If AXS generates the ID, save it with the work when the reply gives it to you.
 - **Let the tool make the values.** Digests come from `axs artifact put`. Times come from the receipt. Never type a digest, a count or a time from memory into a record.
+- **Check your answer state.** Read and receive complete items even if already answered. For a question or request in `check`, reply only if `my_answer` is `open`. Use `due` for obligations that outlast receipt.
 - **Ask directly.** Use `ask NAME TEXT` for a question and `answer LABEL TEXT` for a result to its author. Use `submit` for a request to act, notes, corrections, releases or groups.
 - **Correct with a `correction`, never by repeating.** Cite the record you correct. A correction cannot outrun a session that is already acting on the earlier record: where the earlier record could cause harm, say what to stop in the first line.
 - **Keep the reply when a write fails.** Use the command and its exit status to choose the next step below.

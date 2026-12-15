@@ -26,6 +26,8 @@ class FirstExchange(ScenarioCase):
             guide = str(self.ok(self.call("help", topic)))
             self.assertIn("due", guide)
             self.assertIn("empty", guide)
+        self.assertIn("my_answer", str(self.ok(self.call("help", "agent"))))
+        self.assertIn("at least two", str(self.ok(self.call("help", "setup"))))
         self.usage(self.call("help", "unknown"))
         self.assertIn("--commons", self.usage(self.call("status"))["usage"])
         self.assertIn("--since 0", self.usage(self.call("read", "--all"))["usage"])
@@ -48,6 +50,8 @@ class FirstExchange(ScenarioCase):
         start = self.ok(self.call("setup", "lead", "builder"))
         c.initialised = True
         self.assertTrue(start["created"])
+        for term in ("keys", "journal", "build", "archives", "sync"):
+            self.assertIn(term, start["next"])
         self.assertEqual(start["commons"]["name"], "team")
         self.assertEqual((c.dir / ".gitignore").read_text().strip(), "*")
         for person in start["participants"]:
@@ -167,3 +171,27 @@ class FirstExchange(ScenarioCase):
         self.assertEqual(c.read_record("b", "a-1")["corrected_by"], ["a-4", "a-5"])
         self.ok(c.sym("b", "answer", "a-1", "done"))
         self.assertEqual(self.ok(c.sym("b", "check"))["owed_by_me"], 2)
+
+    def test_check_distinguishes_receipt_from_each_recipients_answer(self):
+        c = self.commons("a", "b", "c")
+        c.admit("a", "b,c", "question")
+        c.admit("a", "b", "request")
+        c.admit("a", "b", "note")
+        self.ok(c.sym("b", "answer", "a-1", "done"))
+        c.admit("a", "b", "release", causes=["a-2"])
+        view = self.ok(c.sym("b", "check"))
+        self.assertEqual(view["due"], [])
+        self.assertEqual(
+            [item.get("my_answer") for item in view["items"]],
+            ["answered", "released", None, None],
+        )
+        self.assertNotIn("my_answer", view["items"][2])
+        self.assertEqual(self.ok(c.sym("c", "check"))["items"][0]["my_answer"], "open")
+        for item in self.ok(c.sym("b", "worklist"))["items"]:
+            self.assertNotIn("my_answer", item)
+        self.ok(c.sym("b", "answer", "a-2", "late result"))
+        self.assertEqual(self.ok(c.sym("b", "check"))["items"][1]["my_answer"], "answered")
+        c.receive("b", "a-1", "a-2")
+        self.assertEqual(
+            [item["label"] for item in self.ok(c.sym("b", "check"))["items"]], ["a-3", "a-4"]
+        )

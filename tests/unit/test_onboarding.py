@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from axs import cli, commons, enrollment, guidance, vocabulary
-from axs.outcome import COMMITTED_UNKNOWN, FailureError, Progress
+from axs.outcome import COMMITTED_UNKNOWN, FailureError, Progress, Success
 
 from .support import Commons
 
@@ -77,6 +77,12 @@ class Onboarding(unittest.TestCase):
             admitted = c.ok_as(name, "read", f"{name}-1")["record"]["id"]
             self.assertIn(admitted.encode(), output.call_args.args[1])
             self.assertEqual(c.drafts(name), [])
+
+    def test_demo_stops_on_an_empty_worklist(self) -> None:
+        with patch.object(commons, "check", return_value=Success({"items": []})):
+            result = cli.run(["demo"])
+        self.assertEqual(result.exit_status(), 3)
+        self.assertEqual(result.document()["failure"]["committed"], "no")
 
     def test_demo_never_borrows_the_callers_identity_or_progress(self) -> None:
         progress = Progress()

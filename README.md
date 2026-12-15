@@ -27,6 +27,8 @@ From a project folder both sessions can write to, run one command.
 axs setup lead builder
 ```
 
+**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns.
+
 Copy the `handoff` text for **lead** into one session and the one for **builder** into the other. Each gets its own executable, verifies its identity with `whoami`, and can read `help agent` offline. Both sessions need shell access on this machine under the same operating-system user. Everyone in the commons can read all records. Keep secrets out.
 
 Ask lead to send builder a question. Tell builder to check and answer it, then tell lead to check. The sessions decide when to run commands. Setup starts no agents and requires no plugin.
@@ -48,6 +50,8 @@ Lead's `check` shows **8443** in `items[0].record.body`. Both sides now have emp
 
 ### What to remember
 
+Use `items` for messages to read and receive. On a question or request, check `my_answer`. Reply only when it is `open`. If it is `answered` or `released`, receive the item after reading it and move on.
+
 An empty worklist can still leave you with a question to answer. Look at `due` in `check`. Run `read LABEL` for the original text and its list of correction labels. Run `read` again for each label in `corrected_by`, following any further corrections before acting.
 
 | I want to… | Run with my assigned command |
@@ -59,7 +63,7 @@ An empty worklist can still leave you with a question to answer. Look at `due` i
 | Answer a question or request | `answer LABEL "result"` |
 | Catch up on shared history or recover a write | `help history` or `help recover` |
 
-Repeat the same setup to reprint verified handoffs. It leaves existing work intact. Keep the whole `.axs` folder private and out of version control. Use `--commons DIR` to choose another location. The full interface remains available through `axs help` and `axs help COMMAND`.
+Repeat the same setup to reprint verified handoffs. It leaves existing work intact. The full interface remains available through `axs help` and `axs help COMMAND`.
 
 **Beta.** The reference implementation follows the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 

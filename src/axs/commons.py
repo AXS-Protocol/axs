@@ -717,16 +717,17 @@ def _worklist_reply(
     for item, record in items:
         row = item.record
         presented = fresh.get(row.id, item.presented_at_ms)
-        listed.append(
-            {
-                "record": record,
-                "label": row.label,
-                "position": row.position,
-                "admitted_at_ms": row.at_ms,
-                "presented_at_ms": presented,
-                **_corrections(opened, row, bound),
-            }
-        )
+        entry: JsonObject = {
+            "record": record,
+            "label": row.label,
+            "position": row.position,
+            "admitted_at_ms": row.at_ms,
+            "presented_at_ms": presented,
+            **_corrections(opened, row, bound),
+        }
+        if bound is not None and item.my_answer is not None:
+            entry["my_answer"] = item.my_answer
+        listed.append(entry)
     reply = _attention(ctx, opened, name, bound) if bound is not None else {}
     reply["items"] = listed
     reply["remaining"] = opened.unreceived_count(name) - len(items)

@@ -28,6 +28,7 @@ from axs.rules import (
     EnrollmentFacts,
     SignalFacts,
     asks,
+    recipient_answer,
     record_id_of,
 )
 
@@ -187,7 +188,8 @@ _SELECT_OWED_TO = (
 _SELECT_WORKLIST = (
     "SELECT r.id, r.label, r.author, r.exchange, r.kind, r.fingerprint, r.bytes, "
     "r.position, r.admitted_at_ms, "
-    "p.state, p.presented_at_ms FROM recipients AS p INDEXED BY recipients_by_state "
+    "p.state, p.presented_at_ms, p.asking, p.answered_position "
+    "FROM recipients AS p INDEXED BY recipients_by_state "
     "JOIN records AS r ON r.id = p.record_id "
     "WHERE p.recipient = ? AND p.state IN (?, ?) ORDER BY p.record_position LIMIT ?"
 )
@@ -233,6 +235,7 @@ class WorkItem:
     record: RecordRow
     state: str
     presented_at_ms: int | None
+    my_answer: str | None
 
 
 @dataclass(frozen=True)
@@ -891,7 +894,12 @@ class Store:
         """Return the oldest records addressed to ``name`` that it has not received."""
         rows = self._rows(_SELECT_WORKLIST, (name, v.STATE_ADMITTED, v.STATE_PRESENTED, count))
         for row in rows:
-            yield WorkItem(_record_row(row), _str(row[9]), _optional_int(row[10]))
+            record = _record_row(row)
+            answer = None
+            if asks(record.kind):
+                # A release clears asking. A later result still takes precedence.
+                answer = recipient_answer(answered=row[12] is not None, released=row[11] == 0)
+            yield WorkItem(record, _str(row[9]), _optional_int(row[10]), answer)
 
     def unreceived_count(self, name: str) -> int:
         """Return how many records addressed to ``name`` it has not received."""
