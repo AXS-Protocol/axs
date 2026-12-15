@@ -76,7 +76,7 @@ The startup hook gives Claude the absolute path of the participant command, and 
 
 ### 5. Give it work
 
-Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange, start the Codex participant in its own shell, from the same project folder. Install the Codex plugin once, then launch Codex with its command from step 2.
+Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange, install the Codex CLI and sign in. Open another terminal in the project folder. The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access. Install the Codex plugin once, then launch Codex with its command from step 2.
 
 ```sh
 . ~/.axs-venv/bin/activate

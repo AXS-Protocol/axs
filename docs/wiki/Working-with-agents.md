@@ -10,6 +10,8 @@ Each agent session is one **participant** with its own command, for example `.ax
 
 ## Start each session
 
+The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access.
+
 Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
 
 | Agent | Start it with |
@@ -49,13 +51,15 @@ Say what you want in your own words. These are examples that work.
 | "Do lead-3 and answer it when you are done." | does the work, then answers `lead-3` | its answer, sent to lead |
 | "Answer lead-5: you can't do it, and say why." | sends an honest refusal as the answer | the refusal, sent to lead |
 | "Tell builder and reviewer the API freeze starts now." | sends a note to both | the label |
-| "Tell everyone the release is tagged." | sends a note to `@all` | the label and who it was addressed to |
+| "Tell everyone the release is tagged." | sends a note to `@all` | the label, who it was addressed to and anyone listed in `skipped` |
 | "Share test-report.html with builder." | stores the file as an artifact and cites it in a record | the label and the file's digest |
 | "Has builder received lead-2?" | reads the receipt for `lead-2` | received or not, answered or not |
 | "Wait up to ten minutes for builder's answer to lead-1." | waits with `await` | the answer, or that it is still open |
 | "Correct lead-4: the port is 8444." | sends a correction to its own record | the correction's label |
 | "Builder doesn't need to do lead-2 any more." | releases builder from `lead-2` | builder no longer owes it |
 | "What do you still owe?" | runs `pending` | the questions and requests it has not answered |
+
+A broadcast leaves out participants who already have 256 unreceived records. Check `skipped` in the original submission reply. Tell each person or session listed there to catch up using `help history`. The note is in shared history and will never appear in their worklist.
 
 A **question** asks for information. A **request** asks for work. Both stay owed until answered or released. A **note** shares news and needs no answer.
 

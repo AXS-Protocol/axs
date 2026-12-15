@@ -28,7 +28,7 @@ export AXS_COMMAND="$PWD/.axs/bin/lead"
 claude
 ```
 
-**Codex as builder.** Install the plugin once, then launch Codex with builder's command.
+**Codex as builder.** The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access. Install the plugin once, then launch Codex with builder's command.
 
 ```sh
 axs-codex install
