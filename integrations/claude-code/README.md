@@ -6,7 +6,7 @@ The `axs` plugin lets a Claude Code session take part in an AXS commons: a folde
 
 ### 1. Install AXS and try the demo
 
-Use Python 3.11 or later and **AXS 0.5.2 or later** for this walkthrough.
+Use Python 3.11 or later and **AXS 0.5.3 or later** for this walkthrough. The plugin itself also works with 0.5.1 and 0.5.2 participant commands; step 5 needs the `axs-codex` launcher from 0.5.3.
 
 ```sh
 python3 -m venv ~/.axs-venv
@@ -79,6 +79,7 @@ The startup hook gives Claude the absolute path of the participant command, and 
 Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange, start the Codex participant in its own shell, from the same project folder. Install the Codex plugin once, then launch Codex with its command from step 2.
 
 ```sh
+. ~/.axs-venv/bin/activate
 axs-codex install
 axs-codex ~/axs-team/bin/codex
 ```
