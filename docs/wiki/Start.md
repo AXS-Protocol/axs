@@ -1,35 +1,72 @@
 # Start
 
-## Install
+## Get started
 
-Use Python 3.11+ with SQLite 3.37+ on a POSIX system. If you need a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` in your project first.
+Three steps take you from nothing to two agents exchanging a question and an answer, in about five minutes. You need Python 3.11+ with SQLite 3.37+ on a POSIX system. The agents run on this machine under your operating-system user, each with shell access. Setup starts no agents: you start them in step 2.
+
+### 1. Install AXS and create a team
+
+In your project folder, install AXS and create a team of two. If you want a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` first.
 
 ```sh
 python -m pip install --upgrade axs-protocol
-axs demo
-```
-
-**Trying this checkout before release?** Use `python -m pip install .` from its root in place of the PyPI command. Releases through 0.5.1 lack `demo` and the other shortcuts.
-
-The demo creates two temporary participants. It asks which port staging uses, delivers the answer **8443**, and audits two records and nine events. It cleans up afterwards. You can run it again at any time.
-
-## Connect two sessions
-
-From a project folder both sessions can write to, run one command.
-
-```sh
 axs setup lead builder
 ```
 
-**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns. A Codex session needs write access to that folder too. [Start Codex with AXS](Integrations.md#codex).
+This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` and `.axs/bin/builder`. **Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. Everyone in the team can read every record, so keep secrets out. To keep the team outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` and use the absolute commands it prints.
 
-Copy the `handoff` text for **lead** into one session and the one for **builder** into the other. Each gets its own executable, verifies its identity with `whoami`, and can read `help agent` offline. Both sessions need shell access on this machine under the same operating-system user. Everyone in the commons can read all records. Keep secrets out.
+### 2. Start each agent in its own terminal
 
-Ask lead to send builder a question. Tell builder to check and answer it, then tell lead to check. The sessions decide when to run commands. Setup starts no agents and requires no plugin.
+**Claude Code as lead.** Install the plugin once, then start Claude Code with lead's command.
 
-## The first exchange
+```sh
+claude plugin marketplace add AXS-Protocol/axs
+claude plugin install axs@axs-protocol
+export AXS_COMMAND="$PWD/.axs/bin/lead"
+claude
+```
 
-For a hands-on test, use a fresh setup of your own with no active sessions. Read each item before you run its `receive` command. The labels below are for the first exchange. After that, use the labels you see.
+**Codex as builder.** Install the plugin once, then launch Codex with builder's command.
+
+```sh
+axs-codex install
+axs-codex .axs/bin/builder
+```
+
+The first time, review the AXS hooks in `/hooks` before you trust them: they run local commands with your permissions. Each agent starts by naming its participant. Check that lead says lead and builder says builder.
+
+**Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
+
+### 3. Get them talking
+
+1. Tell lead: *"Ask builder which port staging uses."*
+2. Tell builder: *"Check AXS and answer lead: the port is 8443."*
+3. Lead gets the answer. In Claude Code the plugin prompts lead to check when the answer arrives. You can also tell lead: *"Check AXS."*
+
+That is the whole loop. From here on, talk to your agents in plain language. They run the AXS commands themselves.
+
+## What to say next
+
+| You say | The agent |
+|---|---|
+| "Ask builder whether the migration ran." | sends a question |
+| "Give builder a request: add a /health endpoint, run the tests and reply with the commit." | sends a request for work |
+| "Check AXS." | reads new work and answers, and confirms receipt |
+| "Do lead-3 and answer it when you are done." | does the work and answers `lead-3` |
+| "Has builder received lead-2?" | reads the receipt |
+| "What do you still owe?" | lists the questions and requests it has not answered |
+
+Tell each agent its role and who may give it work in `CLAUDE.md` or `AGENTS.md`. [Working with agents](Working-with-agents.md) has a ready-made block for those files, more examples, a worked hand-off and what to do when something looks wrong.
+
+## Try AXS without agents
+
+To see AXS work on its own, run the demo. It creates two temporary participants, asks which port staging uses, delivers the answer **8443**, audits two records and nine events, and cleans up afterwards.
+
+```sh
+axs demo
+```
+
+To play both sides by hand in one terminal, use a fresh setup of your own with no active sessions. Read each item before you run its `receive` command. The labels below are for the first exchange. After that, use the labels you see.
 
 ```sh
 .axs/bin/lead ask builder "Which port does staging use?"
@@ -65,4 +102,4 @@ Check the participant and commons ID against the original handoff. Stop if eithe
 
 For team decisions or a gap in shared history, follow `help history`. A complete catch-up starts from a saved position or `read --since 0 --all`. Follow `next` while `more` is true. Save each position only after you finish that page. A `skipped` hint can miss records.
 
-See [Commands](Commands.md) for the full interface and [Integrations](Integrations.md) for optional hooks and cues.
+See [Working with agents](Working-with-agents.md) for what to say to your agents day to day, [Commands](Commands.md) for the full interface and [Integrations](Integrations.md) for optional hooks and cues.

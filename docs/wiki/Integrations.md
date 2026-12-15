@@ -4,7 +4,7 @@ AXS works from any shell. The integrations save a session the routine: checking 
 
 Hooks, monitors and signal commands run local commands with your permissions. Review them, and the checkout they come from, before you trust them. Only the operator installs plugins and answers trust prompts.
 
-For a running session, paste its own handoff from `axs setup lead builder`. To start a new Codex session, [skip to Codex](#codex).
+For a running session, paste its own handoff from `axs setup lead builder`. To start a new Codex session, [skip to Codex](#codex). Once the plugins are installed, [Working with agents](Working-with-agents.md) shows what to say to each session.
 
 ## Binding a session
 
