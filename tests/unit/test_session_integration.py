@@ -17,6 +17,7 @@ from .support import REPOSITORY, Commons
 ROOT = REPOSITORY / "integrations"
 CLAUDE = ROOT / "claude-code"
 CODEX = ROOT / "codex"
+DIRECTORY = ROOT / "claude-directory"
 
 
 class SessionIntegration(unittest.TestCase):
@@ -135,6 +136,20 @@ class SessionIntegration(unittest.TestCase):
         self.assertEqual(self.hook(hooks, "Stop")["decision"], "block")
         self.env.pop("AXS_COMMAND")
         self.assertEqual(self.hook(hooks, "SessionStart"), {})
+
+    def test_directory_edition_is_the_skill_alone(self):
+        files = {p.relative_to(DIRECTORY).as_posix() for p in DIRECTORY.rglob("*") if p.is_file()}
+        skill = "skills/axs/SKILL.md"
+        manifest = {".claude-plugin/plugin.json", ".claude-plugin/icon.png"}
+        self.assertEqual(files, manifest | {"README.md", skill})
+        self.assertEqual((DIRECTORY / skill).read_bytes(), (CLAUDE / skill).read_bytes())
+        edition = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
+        plugin = json.loads((CLAUDE / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(edition["version"], plugin["version"])
+        self.assertNotEqual(edition["name"], plugin["name"])
+        listed = {"name", "displayName", "author", "license", "version", "description", "icon"}
+        listed |= {"homepage", "repository", "keywords", "documentationUrl", "supportUrl"}
+        self.assertLessEqual(set(edition), listed)
 
     def test_claude_session_marker(self):
         hooks = CLAUDE / "hooks/hooks.json"

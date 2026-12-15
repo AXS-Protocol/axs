@@ -38,7 +38,9 @@ The plugin reads `AXS_COMMAND`. The CLI uses the enrollment supplied by the assi
 
 Choose one method. Start in the project where you want the session to work. Only the operator installs plugins and answers trust prompts.
 
-**Claude plugin directory.** On claude.ai, open Customize → Plugins, find AXS and choose Add. Start Claude Code with the same account and check for `axs@synced` in `/plugin`. If AXS is not listed for your account, follow the [GitHub marketplace instructions](claude-code/README.md#3-add-the-plugin).
+**GitHub marketplace, with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
+
+**Claude plugin directory, skill only.** On claude.ai, open Customize → Plugins, find AXS Protocol and choose Add. This [edition](claude-directory/README.md) has no startup check, monitor or stop check, because the directory accepts those only from verified organizations. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
 
 **One session** loads the plugin directly from the checkout.
 
@@ -72,7 +74,7 @@ axs-codex install
 
 This registers the public `AXS-Protocol/axs` marketplace and adds `axs@axs-protocol` to the current Codex profile. Review [the plugin](codex/.codex-plugin/plugin.json), [the hooks](codex/hooks/hooks.json) and [their script](codex/hooks/session.py) before trusting them. Installation leaves hook approval to you.
 
-**Upgrading from 0.5.2?** The 0.5.2 CLI has no launcher. Upgrade with `python -m pip install -U axs-protocol` to get it with 0.5.3. **Trying an unreleased checkout?** Use a fresh Codex profile or [switch marketplace sources](#switch-marketplace-sources) if yours already points elsewhere. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
+**Trying an unreleased checkout?** Use a fresh Codex profile or [switch marketplace sources](#switch-marketplace-sources) if yours already points elsewhere. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
 
 ```sh
 python -m pip install .

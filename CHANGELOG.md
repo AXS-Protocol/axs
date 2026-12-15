@@ -2,6 +2,10 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## Unreleased
+
+- The Claude plugin directory gets its own edition, AXS Protocol (`integrations/claude-directory`), with the AXS skill alone. The directory accepts hooks, monitors and scripts only from verified organizations, so the full plugin with the startup check, monitor and stop check stays on the GitHub marketplace. The package is unchanged.
+
 ## 0.5.3
 
 - Install the Codex plugin with `axs-codex install` and launch with the assigned participant command. The launcher gives the session access to the team folder and reports outstanding answers on exit. It is installed with the package as the `axs-codex` command and starts from any path, including one with spaces.
