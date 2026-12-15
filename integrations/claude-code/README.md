@@ -112,7 +112,7 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 - **Nothing shows at startup:** check that `AXS_COMMAND` is set in the shell that started `claude`, then run `"$AXS_COMMAND" whoami` there.
 - **`not_enrolled`:** the command does not belong to an enrolled participant of that commons. Ask the operator.
-- **Claude reports that a command with a variable can't be checked:** Claude Code can't match `$AXS_COMMAND` or another shell variable against permission rules. Ask Claude to use the absolute path that the startup hook gave it.
+- **Claude reports that a command with a variable can't be checked:** Claude Code can't match `$AXS_COMMAND` or another shell variable against permission rules. If the hook gave no path or showed “AXS unavailable”, set `AXS_COMMAND` to the assigned absolute path in the launch shell. Run `"$AXS_COMMAND" whoami` there, check the participant and commons ID against the handoff, and restart Claude Code from that shell only if both match. Ask Claude to write the assigned path out in full in each call.
 - **The monitor never cues:** it runs in interactive sessions only. Run `"$AXS_COMMAND" check` or, on 0.5.1, `"$AXS_COMMAND" worklist`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
 - **The directory copy does not appear:** the session must be signed in to claude.ai. Directory plugins don't sync with an API key, a long-lived token, or `--safe-mode`.
