@@ -7,7 +7,7 @@ axs demo
 axs setup claude codex --commons ~/axs-team
 ```
 
-Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use. To launch Codex with automatic checks, [skip to Codex](#codex). See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed.
+Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use. To launch Codex with automatic checks, [skip to Codex](#codex). See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed. The guide's examples use `lead` and `builder`; with the team above, say `claude` and `codex` and use the commands from your handoffs.
 
 **Existing 0.5.1 participants** can use both plugins. The startup hook and Claude monitor probe `help check` once each. If the command is unknown, the hook uses `worklist` and `pending` and the monitor cues `worklist`. Use the full `submit` forms in the [skill](../skills/axs/SKILL.md) instead of `ask` and `answer`. Setup, demo and the new help topics require 0.5.2.
 
