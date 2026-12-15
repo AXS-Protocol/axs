@@ -20,5 +20,6 @@
     "worklist"
   ],
   "documentationUrl": "https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md",
-  "supportUrl": "https://github.com/AXS-Protocol/axs/issues"
+  "supportUrl": "https://github.com/AXS-Protocol/axs/issues",
+  "privacyPolicyUrl": "https://github.com/AXS-Protocol/axs/blob/main/PRIVACY.md"
 }
