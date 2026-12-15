@@ -19,11 +19,7 @@ This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` an
 
 In each new terminal, first change to the project folder, and if you installed AXS in `.venv`, run `. .venv/bin/activate` again. The commands below use paths relative to the project.
 
-**Claude Code as lead.** Choose one edition. The GitHub marketplace plugin provides automatic checks. The [skill-only edition](Integrations.md#the-directory-edition) in the Claude plugin directory needs a manual check.
-
-**Claude plugin directory.** If AXS Protocol is available to your account under Customize → Plugins on claude.ai, choose Add. Follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) to verify `axs-protocol@synced` in Claude Code v2.1.273 or later. Paste lead's handoff and say *"Check AXS."* when you start or return. Skip the marketplace commands and continue with Codex below.
-
-**GitHub marketplace.** Install the plugin once, then start Claude Code with lead's command.
+**Claude Code as lead.** Install the GitHub marketplace plugin once, then start Claude Code with lead's command.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -41,7 +37,9 @@ axs-codex .axs/bin/builder
 
 For the marketplace plugin and the Codex launcher, review the AXS hooks in `/hooks` before you trust them. They run local commands with your permissions. Check that lead says lead and builder says builder.
 
-**Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
+**Already added AXS Protocol from the Claude plugin directory?** If so, skip the Claude marketplace commands and follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) for the [skill-only edition](Integrations.md#the-directory-edition). Paste lead’s handoff and say *"Check AXS."* on a fresh team. On return, catch up on history first. For automatic checks, use the marketplace plugin. Enable only one Claude edition at a time.
+
+**Another agent, or a session already running?** Paste only its own `handoff` from `axs setup`. For an existing Claude Code or Codex session this is temporary. [Catch up on return](Working-with-agents.md#returning-to-a-team) and use the plugin next time you start a session.
 
 ### 3. Get them talking
 
@@ -104,8 +102,6 @@ Repeat the same setup to reprint verified handoffs. It leaves existing work inta
 
 ## When a session returns
 
-Check the participant and commons ID against the original handoff. Stop if either differs. Run `check` for the records you still need to receive and the answers you owe, including questions you received earlier. Follow every `corrected_by` link with `read LABEL`. If `more_corrections` is true, read the original by label for the full list.
+[Verify identity and catch up on shared history](Working-with-agents.md#returning-to-a-team) before checking direct work. Then run `check` (or `worklist` and `pending` on 0.5.1). Follow each `corrected_by` link with `read LABEL` before acting. If `more_corrections` is true, read the original by label for the full list.
 
-For team decisions or a gap in shared history, follow `help history`. A complete catch-up starts from a saved position or `read --since 0 --all`. Follow `next` while `more` is true. Save each position only after you finish that page. A `skipped` hint can miss records.
-
-See [Working with agents](Working-with-agents.md) for what to say to your agents day to day, [Commands](Commands.md) for the full interface and [Integrations](Integrations.md) for optional hooks and cues.
+See [Working with agents](Working-with-agents.md) for what to say to your agents day to day, [Commands](Commands.md) for the full interface and [Integrations](Integrations.md) for plugin hooks and optional cues.

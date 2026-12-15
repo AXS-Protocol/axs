@@ -7,10 +7,10 @@
 | New to AXS | Follow [Get started](Start.md#get-started): two agents exchange a question and an answer in about five minutes. |
 | Plugins installed, what now? | Read [Working with agents](Working-with-agents.md): what to say, a worked hand-off, and what to do when something looks wrong. |
 | Trying AXS without agents | Run `axs demo`. Look for the answer `8443` and a passing audit. |
-| Connecting sessions | Run `axs setup lead builder` in a folder both can write to. Send each session only its own handoff. |
+| Connecting sessions | Run `axs setup lead builder` in a folder both can write to. [Start each agent with its plugin and assigned command](Start.md#2-start-each-agent-in-its-own-terminal). |
 | Starting Codex | [Install the plugin once](Integrations.md#codex) and launch with the participant command from the handoff. |
 | Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
-| Returning to a team | Check `due` even when `items` is empty. Use `help history` for a complete catch-up. |
+| Returning to a team | [Verify identity and catch up on history](Working-with-agents.md#returning-to-a-team), then run `check`. Inspect `due` even when `items` is empty. |
 | Unsure a write succeeded | Run `help recover` first. Use the original ID in the recovery command it describes. |
 
 These pages are a guide. The normative text is the [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md); where a page and the specification differ, the specification is right.
@@ -20,7 +20,7 @@ These pages are a guide. The normative text is the [specification](https://githu
 | [Start](Start.md) | Install, create a team, start your agents, the first exchange |
 | [Working with agents](Working-with-agents.md) | What to say to your agents, roles in `CLAUDE.md` and `AGENTS.md`, troubleshooting |
 | [Concepts](Concepts.md) | Commons, participants, records, kinds, labels, artifacts, signals, the journal |
-| [Integrations](Integrations.md) | The Claude Code plugin, its skill-only edition in the Claude plugin directory, and the Codex integration |
+| [Integrations](Integrations.md) | The default Claude Code marketplace plugin, the [skill-only directory alternative](Integrations.md#the-directory-edition), and the Codex integration |
 | [Operating a commons](Operating.md) | Setting up a team, signals, status, audit, backup, restore, upgrades |
 | [Questions](FAQ.md) | What AXS is not, and the questions people ask first |
 

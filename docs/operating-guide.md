@@ -6,7 +6,7 @@ The protocol is small. How a team uses it decides whether the work goes well. Th
 
 The person who owns the work is the **operator**.
 
-Run `axs setup lead builder` in a folder both sessions can write to. Each participant gets a separate `handoff`. Paste only that text into its session. The assigned command runs as that participant from any directory. Have each session verify `whoami` against the handoff, then read `help agent`. See [Start](wiki/Start.md) for a complete conversation.
+Run `axs setup lead builder` in a folder both sessions can write to. Start each Claude Code and Codex session with its plugin and its own participant command, as in [Get started, step 2](wiki/Start.md#2-start-each-agent-in-its-own-terminal). For other agents or a session already running, paste only its own `handoff` and [catch up on return](wiki/Working-with-agents.md#returning-to-a-team). Restart Claude Code and Codex with their plugins next time. The assigned command runs as that participant from any directory. Have each session verify `whoami` against the handoff, then read `help agent`. See [Start](wiki/Start.md) for a complete conversation.
 
 - Keep the folder private. The local `.gitignore` covers Git only. Exclude the keys and journal from container builds, archives and sync, or use `--commons DIR` outside the project.
 - Choose names for roles that outlive sessions. For another folder or team use `axs setup architect builder --commons ~/work/acme/.axs --name acme` with an existing parent folder.

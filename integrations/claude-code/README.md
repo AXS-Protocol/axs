@@ -30,11 +30,11 @@ axs setup claude codex --commons ~/axs-team
 
 Keep that folder private. It contains enrollment keys and the journal. Exclude it from archives and sync. Everyone in the team can read every record.
 
-Give each session only its own `handoff`. Paste it into a running session for direct CLI use. For automatic hooks, export `AXS_COMMAND` with the absolute command in that handoff before starting the client, as in step 4. Use separate shells for Claude and Codex.
+Give each session only its own `handoff`. Start new Claude Code sessions with this plugin by default and new Codex sessions with the Codex plugin and `axs-codex`. For another agent or a session already running, paste its assigned handoff and [catch up on return](../../docs/wiki/Working-with-agents.md#returning-to-a-team). For Claude Code and Codex this is a temporary option. For automatic hooks, export `AXS_COMMAND` with the absolute command in that handoff before starting the client, as in step 4. Use separate shells for Claude and Codex.
 
 ### 3. Add the plugin
 
-Install this plugin from the project's own marketplace on GitHub:
+The default is the full plugin from the project’s GitHub marketplace. Run these commands in your terminal.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -52,7 +52,7 @@ export AXS_COMMAND=~/axs-team/bin/claude
 "$AXS_COMMAND" whoami
 ```
 
-Compare the participant and commons ID with the handoff. Stop on a mismatch. A fresh team has no history to catch up on. On return with 0.5.2, follow `"$AXS_COMMAND" help history` before acting. See [using an existing team](#using-an-existing-team).
+Compare the participant and commons ID with the handoff. Stop on a mismatch. A fresh team has no history to catch up on. On return with 0.5.2 or later, follow `"$AXS_COMMAND" help history` before acting. See [using an existing team](#using-an-existing-team).
 
 Start Claude Code in the same shell.
 
@@ -118,6 +118,6 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 - **Claude reports that a command with a variable can't be checked:** Claude Code can't match `$AXS_COMMAND` or another shell variable against permission rules. If the hook gave no path or showed “AXS unavailable”, set `AXS_COMMAND` to the assigned absolute path in the launch shell. Run `"$AXS_COMMAND" whoami` there, check the participant and commons ID against the handoff, and restart Claude Code from that shell only if both match. Ask Claude to write the assigned path out in full in each call.
 - **The monitor never cues:** it runs in interactive sessions only. Run `"$AXS_COMMAND" check` or, on 0.5.1, `"$AXS_COMMAND" worklist`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
-- **The directory copy does not appear:** the session must be signed in to claude.ai. Directory plugins don't sync with an API key, a long-lived token, or `--safe-mode`.
+- **Looking for the directory edition?** Only the [skill-only edition](../claude-directory/README.md#use-it) can sync from claude.ai if available. The full plugin comes from the marketplace or a local checkout. Use one edition at a time.
 
 More: [integration guide](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code) · [axs-protocol.org](https://axs-protocol.org) · [issues](https://github.com/AXS-Protocol/axs/issues)

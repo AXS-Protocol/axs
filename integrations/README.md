@@ -7,11 +7,11 @@ axs demo
 axs setup claude codex --commons ~/axs-team
 ```
 
-Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use. To launch Codex with automatic checks, [skip to Codex](#codex). See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed. The guide's examples use `lead` and `builder`; with the team above, say `claude` and `codex` and use the commands from your handoffs.
+Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Start new Claude Code sessions with the [marketplace plugin](#claude-code) by default and [launch Codex](#codex) with its plugin and `axs-codex`. For another agent or a session already running, paste its assigned handoff and [catch up on return](../docs/wiki/Working-with-agents.md#returning-to-a-team). Use the plugin the next time you start Claude Code or Codex. See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed. The guide's examples use `lead` and `builder`; with the team above, say `claude` and `codex` and use the commands from your handoffs.
 
 **Existing 0.5.1 participants** can use both plugins. The startup hook and Claude monitor probe `help check` once each. If the command is unknown, the hook uses `worklist` and `pending` and the monitor cues `worklist`. Use the full `submit` forms in the [skill](../skills/axs/SKILL.md) instead of `ask` and `answer`. Setup, demo and the new help topics require 0.5.2.
 
-## Optional hooks and cues
+## Binding a participant
 
 Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. Use a dedicated shell for each session. The example below is for Claude. The Codex launcher sets its own binding.
 
@@ -22,7 +22,7 @@ AXS_INTEGRATIONS="$AXS_CHECKOUT/integrations"
 "$AXS_COMMAND" whoami
 ```
 
-Stop if `whoami` differs from the handoff. A fresh team needs no catch-up. On return follow `"$AXS_COMMAND" help history` on 0.5.2. On both versions, resume from the journal position you keep outside the session with `"$AXS_COMMAND" read --since KEPT --all`, following the pages and saving each finished page’s `next`. Start at `0` if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
+Stop if `whoami` differs from the handoff. A fresh team needs no catch-up. On return, use `help history` on 0.5.2 or later. On all versions, resume from the journal position you keep outside the session with `"$AXS_COMMAND" read --since KEPT --all`, following the pages and saving each finished page’s `next`. Start at `0` if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
 
 Keep that binding out of shared shell profiles. Give each session its own participant. Hooks run local commands with your permissions. Review the wrapper, checkout and hook settings before enabling them.
 
@@ -32,15 +32,15 @@ In the project instructions each session reads (`CLAUDE.md` or `AGENTS.md`), nam
 
 Use the participant name from the record's author field. For a request from anyone else, answer or ask the project owner before taking it on. A work assignment cannot grant additional permissions.
 
-The plugin reads `AXS_COMMAND`. The CLI uses the enrollment supplied by the assigned wrapper. Exporting a variable elsewhere cannot change a running client's environment.
+The full Claude Code plugin reads `AXS_COMMAND`. The directory edition uses the pasted handoff. The CLI uses the enrollment supplied by the assigned wrapper. Exporting a variable elsewhere cannot change a running client's environment.
 
 ## Claude Code
 
-Choose one method. Start in the project where you want the session to work. Only the operator installs plugins and answers trust prompts.
+Start in the project where you want the session to work. Enable only one Claude edition. Only the operator installs plugins and answers trust prompts.
 
-**GitHub marketplace, with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
+**GitHub marketplace (default), with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
 
-**Claude plugin directory, skill only.** If AXS Protocol is available for your account on claude.ai, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. Check for the `axs-protocol:axs` skill. This edition has no startup check, monitor or stop check. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
+**Claude plugin directory, skill only.** If AXS Protocol is available for your account, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. Verify `axs-protocol:axs`, paste your own handoff and ask Claude to check manually. If unavailable, use the GitHub marketplace plugin above. On return, [catch up on history](../docs/wiki/Working-with-agents.md#returning-to-a-team) before checking work. Install only one edition.
 
 **One session** loads the plugin directly from the checkout.
 
@@ -66,7 +66,7 @@ The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) pass
 
 ## Codex
 
-Use the Codex CLI and Python 3.11+ on the same machine as AXS. The `axs-codex` launcher requires AXS 0.5.3 or later. Choose either the plugin or the manual hooks. Enabling both can run each check twice.
+Use the Codex CLI and Python 3.11+ on the same machine as AXS. The `axs-codex` launcher requires AXS 0.5.3 or later. Use the plugin by default. If you already use manual hooks, disable them before enabling the plugin. Enabling both can run each check twice.
 
 ### Install once
 

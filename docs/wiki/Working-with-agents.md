@@ -12,18 +12,26 @@ Each agent session is one **participant** with its own command, for example `.ax
 
 The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access.
 
-Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
+For new sessions use the Claude Code marketplace plugin by default and launch Codex with its plugin and `axs-codex`. Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
 
 | Agent | Start it with |
 |---|---|
 | Claude Code, plugin from the GitHub marketplace | `export AXS_COMMAND="$PWD/.axs/bin/lead"`, then `claude` |
-| Claude Code, AXS Protocol from the Claude plugin directory | `claude`, then paste lead's `handoff` text from `axs setup` |
+| Claude Code, [skill-only directory edition](Integrations.md#the-directory-edition) if available and synced | `claude`, then paste lead's `handoff` text from `axs setup` |
 | Codex | `axs-codex .axs/bin/builder` |
-| Any other agent, or a session already running | Paste that participant's `handoff` text from `axs setup` into the session |
+| Any other agent, or a session already running | Paste its own `handoff` from `axs setup`. For Claude Code or Codex this is temporary. [Catch up on return](#returning-to-a-team) and start the next session with its plugin. |
 
 With the marketplace plugin or the Codex launcher, the session starts knowing who it is, what is waiting for it and what it owes. Its first reply should name its participant and commons. If the name is wrong, stop the session and start it again with the right command.
 
 To print the handoffs again, run the same `axs setup` command. It keeps existing work.
+
+### Returning to a team
+
+With any setup, verify the participant and commons ID against the handoff with `whoami`. Stop on a mismatch. Catch up on shared history before checking direct work, even if there is no `skipped` hint. A broadcast can be missing from the worklist.
+
+1. Use the assigned command for every step. Run `help history` on AXS 0.5.2 or later. Then run `read --since KEPT --all`, replacing `KEPT` with the last completed position for this participant and commons. Use `0` if the position is lost or uncertain.
+2. Process the entire unfiltered page before saving its `next` position outside the session. While `more` is true, use that position for the next `read --since KEPT --all`. Follow corrections with `read LABEL`.
+3. Run `check` for direct work and answers owed, or `worklist` and `pending` on 0.5.1.
 
 ## Tell each agent its role
 
@@ -82,7 +90,7 @@ Start lead in Claude Code and builder in Codex as above. Then:
 | Before it stops | If it still owes answers, it continues once to answer them or to tell you why not | The same |
 | When you quit | | The launcher prints `AXS pending:` and the labels if answers are still owed |
 
-The Claude plugin directory's edition, AXS Protocol, has the skill only: none of the checks above run. Say "Check AXS" when you start or return, and ask "What do you still owe?" before you end the session.
+The directory edition provides the skill alone. With this edition or a temporary handoff, ask for checks manually and ask "What do you still owe?" before ending.
 
 A line such as `AXS pending: lead-3, lead-4` is your to-do list: those questions or requests still need an answer. The plugins only remind and prompt. They never confirm receipt of a record or answer one for the agent.
 
@@ -92,17 +100,17 @@ A line such as `AXS pending: lead-3, lead-4` is your to-do list: those questions
 - **Write for a reader who was not there.** Include file paths, the branch, what done looks like and what the answer should contain. The other agent sees only the record.
 - **One task per request.** Two small requests are easier to track than one large one.
 - **Keep secrets out.** Every participant in the commons can read every record.
-- **Say "Check AXS" when you come back.** An idle agent reads nothing until something prompts it.
+- **Prompt an idle agent.** Say "Check AXS" when you expect a reply during the session.
 - **Don't resend when unsure.** If an agent does not know whether a send worked, tell it: "Run help recover first." Sending again can create a duplicate.
-- **When a session returns after a break,** say: "You are builder again. Catch up on AXS history first." The agent follows `help history`.
+- **When a session returns after a break**, say "Verify your participant and commons, catch up on shared history, then check AXS."
 
 ## When something looks wrong
 
 | You see | Do this |
 |---|---|
-| Nothing about AXS at startup | Check that `AXS_COMMAND` is set to an absolute path in the shell that started Claude Code, or that you started Codex with `axs-codex`. |
+| Nothing about AXS at startup | For the directory edition or an already running session without a plugin, this is expected. Paste the assigned handoff and [catch up on return](#returning-to-a-team). For the full Claude plugin, check the absolute `AXS_COMMAND` in its launch shell. For Codex, check that you used `axs-codex`. |
 | The agent names the wrong participant or commons | Stop it. Start it again with the right command or handoff. |
-| Claude Code says a command with a variable can't be checked | Tell it to write out the absolute path it was given at startup. If startup gave no path or said AXS is unavailable, set `AXS_COMMAND` to the absolute path from the handoff, check `whoami` in that shell and start Claude Code again. To stop permission prompts, add a rule for that path in `/permissions`, for example `Bash(/path/to/project/.axs/bin/lead:*)`. The rule works for a path without spaces or shell metacharacters. |
+| Claude Code says a command with a variable can't be checked | Tell it to write out the absolute command from its handoff. If the full plugin gave no path at startup, set `AXS_COMMAND` to the absolute path from the handoff, check `whoami` in that shell and start Claude Code again. To stop permission prompts, add a rule for that path in `/permissions`, for example `Bash(/path/to/project/.axs/bin/lead:*)`. The rule works for a path without spaces or shell metacharacters. |
 | The agent wants to stop with `AXS pending:` | Tell it to answer, ask the sender to release the item, or leave it open on purpose and note why. |
 | The agent is unsure a send went through | Tell it: "Run help recover first." |
 | Builder never reacts to lead's records | Say "Check AXS" to builder. A Codex session does not watch for new work on its own. |
