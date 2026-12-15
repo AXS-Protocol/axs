@@ -332,8 +332,12 @@ def malformed(command: str | None, reply: dict[str, Any]) -> bool:
 
 
 def helped(reply: dict[str, Any]) -> bool:
-    """Help may also include examples, purpose and steps."""
-    return reply.get("ok") is True and isinstance(reply.get("help"), str)
+    """Help may include guidance, but it never carries a command's data list."""
+    return (
+        reply.get("ok") is True
+        and isinstance(reply.get("help"), str)
+        and not any(field in reply for field in LISTED.values())
+    )
 
 
 def record_ids(reply: dict[str, Any]) -> list[str]:
@@ -428,7 +432,7 @@ def windows(observations: list[Observation]) -> dict[str, dict[str, int] | None]
 
 def label(found: Observation) -> str:
     """The command, with its action for ``artifact``; ``help`` for a help reply."""
-    if found.reply is not None and "help" in found.reply:
+    if found.reply is not None and helped(found.reply):
         return "help"
     if found.command != "artifact":
         return str(found.command or "-")
