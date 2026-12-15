@@ -57,8 +57,8 @@ The receipt gives each recipient's answer, and the record's: `open` while anyone
 
 | State | Reached by | Means |
 |---|---|---|
-| `admitted` | `submit` or `resubmit` | The commons holds the record, durable and never altered. |
-| `presented` | a `worklist` reply that returned it | The record was shown to that recipient. |
+| `admitted` | `ask`, `answer`, `submit` or `resubmit` | The commons holds the record, durable and never altered. |
+| `presented` | a complete item returned by `check` or `worklist` | The record was shown to that recipient. |
 | `received` | `receive` by that recipient | The recipient states it holds the record; not that it read, agreed or acted. |
 
 A record is never deleted, edited or expired.

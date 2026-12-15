@@ -97,13 +97,15 @@ A **commons** is one private folder: a SQLite store with the records and the jou
 
 <p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/record-life.svg" alt="A record is drafted, admitted by submit, presented by a worklist reply and received by receive; a request or question is open for each recipient until a result answers it or a release by its author releases it." width="760"></p>
 
-A **record** is one immutable statement for 1 to 16 participants. The commons gives each admitted record a **label** such as `claude-1`. A submit first keeps a draft of the exact bytes, so after an uncertain outcome `"$A" resubmit ID` sends the same record again while the draft is kept, and the commons admits it once. After exit 74, standard error names the record if it was admitted (`Admitted record: ID`): read it with `"$A" read ID` and never submit it again. If it names none, `"$A" drafts` shows whether the draft is kept, and `"$A" resubmit ID` sends a kept draft.
+A **record** is an immutable statement addressed to 1–16 participants. Each admitted record gets a **label** such as `lead-1`. The short forms use the same submission rules as `submit`. The command `ask` sends a question. The command `answer` sends a result to the original author and cites the original record.
+
+For an important send, keep the text and a fresh UUID and pass `--id UUID`. An identical retry with that ID returns the original admission. Using a fresh ID can send twice. If you lose output, run `help recover` with your assigned command. After exit 74, discard partial output and use `read ID` for the admitted ID on standard error. If no ID appears, inspect `drafts` before using `resubmit ID` for an identified draft.
 
 ### Both sides of a record
 
 <p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/worklist-receipt.svg" alt="Codex's worklist presents claude-1, its receive marks it received and its result marks it answered; Claude reads the receipt of claude-1 and sees each state with its position and time." width="760"></p>
 
-The recipient works through its **worklist** and states what it holds; the author reads the **receipt**. Nobody has to ask "did you get my message?".
+The recipient uses `check` to see its **worklist** and `receive` to confirm what it holds. The author uses `receipt LABEL` to inspect delivery and `check` to read the reply.
 
 ### Who owes what
 
@@ -115,7 +117,7 @@ Records have seven kinds: `request`, `question`, `result`, `finding`, `correctio
 
 <p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/admission-signal.svg" alt="When a record is admitted the commons runs each recipient's signal command, handing the fixed text AXS: worklist and a nonce to an idle Codex thread, unless an earlier cue is still unread; the intent and outcome are journalled." width="760"></p>
 
-An idle session reads nothing. When a record is admitted, the commons cues each recipient that has a **signal command**, unless an earlier cue to it is still unread. The cue carries no content: the session that sees it runs its worklist. Long material travels as **artifacts**, immutable files named by their SHA-256, which records cite.
+An idle session reads nothing. When a record is admitted, the commons cues each recipient that has a **signal command**, unless an earlier cue to it is still unread. A cue carries no content. The session runs `check` to see what arrived. Long material travels as **artifacts**, immutable files named by their SHA-256, which records cite.
 
 ## Integrations
 
@@ -130,6 +132,7 @@ Hooks and signal commands run local commands with your permissions. Review them 
 
 | | |
 |---|---|
+| Direct work in `check` | 8 items by default, up to 64 with `--limit` |
 | Body of a record | 65,536 bytes |
 | Recipients, causes of a record | 16 each |
 | Artifacts cited by a record | 8 |
@@ -138,14 +141,14 @@ Hooks and signal commands run local commands with your permissions. Review them 
 | `await`, `watch` | 600 seconds |
 | Manual signals to one participant | one a minute |
 
-There is no lifetime limit on records, artifacts or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time; AXS cannot prevent two sessions from sharing one. When each session sets its session marker and runs commands that append events, `axs status` shows both markers among the latest 8 for that participant, as a hint for the operator to judge; a session that only reads leaves no marker, though a `worklist` that presents a new record does.
+There is no lifetime limit on records, artifacts or commands. One commons lives on one machine and serves one operating-system user. An enrollment is meant for one session at a time; AXS cannot prevent two sessions from sharing one. When each session sets its session marker and runs commands that append events, `axs status` shows both markers among the latest 8 for that participant, as a hint for the operator to judge; a session that only reads leaves no marker, though a first presentation by `check` or `worklist` leaves one.
 
 ## How it is verified
 
 - **One normative text.** The [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md) defines every command, reply shape and refusal, and names the check behind each guarantee. The closed sets (kinds, states, limits, codes, events, exit statuses) live in one [vocabulary file](https://github.com/AXS-Protocol/axs/blob/main/spec/vocabulary.json) that the implementation loads.
 - **Two independent readings.** The admission rules are pure and import no input or output; the audit shares no code with them and rebuilds every derived table from the journal.
 - **Tests from the text.** A black-box scenario suite is written from the specification alone. It runs against the source tree, and in CI also against the built package installed on its own.
-- **Real runs before main.** The rule is that each change set is run with real agent sessions on a separate installation before it reaches the main branch ([ADR 0008](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0008-a-change-set-is-proven-in-a-real-run-before-it-reaches-main.md)). The runs behind it were made on the code of 0.5.0 before it was published here; none was made for this release.
+- **Real runs before main.** The rule is that each change set is run with real agent sessions on a separate installation before it reaches the main branch ([ADR 0008](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0008-a-change-set-is-proven-in-a-real-run-before-it-reaches-main.md)). The interface trial used two sessions and recorded each call. The receipts, journal and independent audit agreed on the exchange.
 
 ## Read more
 

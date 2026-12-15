@@ -24,7 +24,13 @@ The first event's `previous` is 64 zeros. `canonical` is the JSON Canonicalizati
 | `signal.intended` | `nonce`, `to`, `by`; and `record`, the admitted record's id, on an admission's cue only |
 | `signal.outcome` | `nonce`, `outcome` |
 
+## The first exchange
+
+A fresh `axs setup lead builder` creates one commons and two enrollments, each with its own journal event. The folder becomes visible when the whole team is ready. For both the question and the answer, admission, first presentation by `check` and explicit receipt each add one event. That gives the [example](Start.md#the-first-exchange) nine events for two records. Run `axs audit --commons .axs` to verify them.
+
 ## What appends nothing
+
+Repeating a verified setup reprints the handoffs. Repeating `check` with no new presentations leaves the journal unchanged. An entry in `due` or `waiting` alone never presents a record.
 
 Reading appends nothing: `whoami`, `drafts`, `receipt`, `await`, `watch`, `read`, `pending`, `artifact get`, `status`, `audit`, and a worklist reply that presents nothing new. Nor does a command that changes nothing (receiving records already received, storing bytes already stored), nor `discard`. The journal grows with the work, not with the watching, and no command is refused because the journal is long.
 
@@ -42,7 +48,7 @@ Three things are kept in the store but are not events, are not derived from the 
 
 The store records its form. This text's form is **version 2**; version 1 lacks the rows for session markers and `@all` skips, and its journal holds no admission cue and no `release`.
 
-- `axs init` makes a version-2 store.
+- `axs init` and a fresh `axs setup` make a version-2 store.
 - A command reading a version-1 store reads it as it is and writes nothing for that reason.
 - The first command that writes to a version-1 store raises it to version 2 in one transaction that creates the new tables and records the version, and changes nothing else: no event is added, so the audit's position and hash are the same before and after. If that transaction fails, the store stays at version 1 and the command ends with the failure.
 - A build that knows only version 1 refuses a version-2 store with `commons_unavailable`. Upgrading is one-way: keep a backup before the first write with a new build (see [Operating](Operating.md)).
