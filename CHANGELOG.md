@@ -2,6 +2,10 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## Unreleased
+
+- Install the Codex plugin with `axs-codex install` and launch with the assigned participant command. The launcher gives the session access to the team folder and reports outstanding answers on exit.
+
 ## 0.5.2
 
 - Try an isolated exchange with `axs demo` and create a team with `axs setup`. Each participant gets a handoff and an offline guide through `help agent` (section 6 and Appendix A).

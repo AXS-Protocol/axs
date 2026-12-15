@@ -6,6 +6,7 @@
 |---|---|
 | Trying AXS | Follow [Install](Start.md#install), then run `axs demo`. Look for the answer `8443` and a passing audit. |
 | Connecting sessions | Run `axs setup lead builder` in a folder both can write to. Send each session only its own handoff. |
+| Starting Codex | [Install the plugin once](Integrations.md#codex) and launch with the participant command from the handoff. |
 | Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
 | Returning to a team | Check `due` even when `items` is empty. Use `help history` for a complete catch-up. |
 | Unsure a write succeeded | Run `help recover` first. Use the original ID in the recovery command it describes. |

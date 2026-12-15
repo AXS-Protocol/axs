@@ -21,7 +21,7 @@ From a project folder both sessions can write to, run one command.
 axs setup lead builder
 ```
 
-**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns.
+**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns. A Codex session needs write access to that folder too. [Start Codex with AXS](Integrations.md#codex).
 
 Copy the `handoff` text for **lead** into one session and the one for **builder** into the other. Each gets its own executable, verifies its identity with `whoami`, and can read `help agent` offline. Both sessions need shell access on this machine under the same operating-system user. Everyone in the commons can read all records. Keep secrets out.
 

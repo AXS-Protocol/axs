@@ -27,7 +27,7 @@ From a project folder both sessions can write to, run one command.
 axs setup lead builder
 ```
 
-**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns.
+**Keep `.axs` private.** It contains enrollment keys and the journal. Its `.gitignore` covers Git only. Exclude it from container build contexts, archives and sync. To keep it outside the project, run `axs setup lead builder --commons "$HOME/.axs-team"` instead and use the absolute commands it returns. A Codex session needs write access to that folder too. [Start Codex with AXS](#codex).
 
 Copy the `handoff` text for **lead** into one session and the one for **builder** into the other. Each gets its own executable, verifies its identity with `whoami`, and can read `help agent` offline. Both sessions need shell access on this machine under the same operating-system user. Everyone in the commons can read all records. Keep secrets out.
 
@@ -128,9 +128,22 @@ An idle session reads nothing. When a record is admitted, the commons cues each 
 These optional plugins add automatic checks and cues. An already running session can use its handoff directly.
 
 - **Claude Code:** a plugin (`axs@axs-protocol`) with the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
-- **Codex:** a plugin (`axs@axs-protocol`, from the repository's Codex marketplace) with the same skill and hooks, or the same pieces set up by hand, and a signal helper that queues the cue into an idle thread. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).
+- **Codex** uses the same skill and startup and stop checks. The optional queue helper can also cue a thread when work arrives.
 
-Hooks and signal commands run local commands with your permissions. Review them before you enable them.
+### Codex
+
+Already in a session? Paste its handoff. For automatic checks, install the plugin once and launch with the trusted command from that participant’s handoff. For the team above, start builder from the project root.
+
+```sh
+axs-codex install
+axs-codex .axs/bin/builder
+```
+
+**Testing this branch?** PyPI 0.5.2 lacks the launcher. Run `python -m pip install .` and `axs-codex install .` from this reviewed checkout to use its launcher and plugin.
+
+Review both commands in `/hooks` before trusting them. If startup was skipped, ask builder to verify its identity and check AXS. Hooks run local commands with your permissions.
+
+The launcher sets `AXS_COMMAND` for that session and requests workspace-write access to the project and the team directory. For a separate team use `axs-codex "$HOME/.axs-team/bin/builder"`. On exit it checks for answers you still owe, even when Codex reports success. See [automated runs, upgrades and manual setup](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).
 
 ## Limits
 
