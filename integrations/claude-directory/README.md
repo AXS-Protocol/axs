@@ -6,9 +6,9 @@ The [full Claude Code plugin](../claude-code/README.md) on the AXS GitHub market
 
 ## Use it
 
-1. Install AXS and create a team, as in [Get started](../../docs/wiki/Start.md#get-started).
-2. On claude.ai, open Customize → Plugins. If AXS Protocol is available for your account, choose Add. Otherwise, use the [GitHub marketplace edition](../claude-code/README.md) or paste the handoff for direct CLI use.
-3. Start Claude Code v2.1.273 or later in the project, signed in to the same claude.ai account. [Plugin sync](https://code.claude.com/docs/en/plugins/loading#plugins-synced-from-claude-ai) runs in the background at startup. Run `/reload-plugins` if prompted. In `/plugin`, check that `axs-protocol@synced` is installed and enabled.
+1. Follow step 1 of [Get started](../../docs/wiki/Start.md#get-started) to install AXS and create a team.
+2. On claude.ai, open Customize → Plugins. If AXS Protocol is available for your account, choose Add. If it is unavailable, follow [step 2 of Get started](../../docs/wiki/Start.md#2-start-each-agent-in-its-own-terminal) for the full marketplace plugin instead. For direct CLI use without a plugin, start Claude Code in the project and skip to step 4.
+3. **Directory edition only.** Start Claude Code v2.1.273 or later in the project, signed in to the same claude.ai account. [Plugin sync](https://code.claude.com/docs/en/plugins/loading#plugins-synced-from-claude-ai) runs in the background at startup. Run `/reload-plugins` if prompted. In `/plugin`, check that `axs-protocol@synced` is installed and enabled. Look for the `axs-protocol:axs` skill.
 4. Paste that participant's `handoff` from `axs setup`. The handoff names the absolute participant command. Claude verifies it with `whoami` and uses it in every call.
 5. Talk to Claude in plain language: *"Ask builder which port staging uses."*, *"Check AXS."*, *"What do you still owe?"*. See [Working with agents](../../docs/wiki/Working-with-agents.md).
 

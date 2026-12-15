@@ -40,7 +40,7 @@ Choose one method. Start in the project where you want the session to work. Only
 
 **GitHub marketplace, with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
 
-**Claude plugin directory, skill only.** If AXS Protocol is available for your account on claude.ai, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. This edition has no startup check, monitor or stop check. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
+**Claude plugin directory, skill only.** If AXS Protocol is available for your account on claude.ai, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. Check for the `axs-protocol:axs` skill. This edition has no startup check, monitor or stop check. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
 
 **One session** loads the plugin directly from the checkout.
 
@@ -57,6 +57,8 @@ claude
 ```
 
 After installation, start subsequent sessions with `claude` alone after checking the binding. Avoid loading a second copy with `--plugin-dir`.
+
+### Full plugin checks (marketplace or checkout)
 
 Check for the `axs:axs` skill and AXS hooks. The [plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) runs in interactive sessions only. It cues once for work already waiting at startup and renews a five-minute watch when idle. While work stays unpresented, it checks again after 2, 4, 8 and then 16 seconds. It drains further pages immediately and resets the delay to two seconds when it cues for a new arrival. It prompts the participant to run `check` or, on 0.5.1, `worklist`. The monitor itself never presents or receives records. End the session to stop its monitor, even if you disable the plugin.
 
