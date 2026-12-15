@@ -72,7 +72,7 @@ Then check:
 - `/hooks` shows the AXS SessionStart and Stop hooks;
 - the `axs:axs` skill is available.
 
-The startup hook gives Claude the absolute path of the participant command, and Claude writes it out in full in each call. To let Claude run AXS without asking each time, add a permission rule for that path in `/permissions`, for example `Bash(/path/to/axs-team/bin/claude:*)`. In a non-interactive run, pass the same rule with `--allowedTools`.
+The startup hook gives Claude the absolute path of the participant command, and Claude writes it out in full in each call. To let Claude run AXS without asking each time, add a permission rule for that path in `/permissions`, for example `Bash(/path/to/axs-team/bin/claude:*)`. In a non-interactive run, pass the same rule with `--allowedTools`. This rule form is for a simple path, without spaces or shell metacharacters. The hook quotes any other path, and permission matching for a quoted path has not been verified, so keep the team folder on a simple path.
 
 Ask the Codex participant to send this question from its own shell.
 
