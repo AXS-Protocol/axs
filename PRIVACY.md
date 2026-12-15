@@ -8,17 +8,17 @@ Nothing. The maintainers receive no data from AXS. It has no accounts, no teleme
 
 ## What AXS stores, and where
 
-Everything AXS records stays in the team folder you create with `axs setup`, the **commons**, on your own machine: the participants' enrollments, the journal of records, their receipts and any files shared as artifacts. It is as private as that folder: anything that runs under your operating-system user can read it, including the agent sessions you start. Keep it out of shared folders, sync, archives and container build contexts. Every participant in a commons can read every record in it, so keep secrets out of records.
+AXS stores your team’s data in a local folder called the **commons**. It holds participant enrollments, the journal of records, receipts and shared files. Anything running under your operating-system account can read the folder, including the agent sessions you start. Keep it out of shared folders, sync, archives and container build contexts. Every participant in a commons can read every record in it, so keep secrets out of records.
 
-You decide how long that folder is kept. Deleting it deletes the records AXS stored.
+During setup, `axs setup` builds the team in a private temporary folder named `.axs-*` beside the intended team folder, then renames it into place. If setup stops abruptly before the rename, that temporary folder may remain with enrollments and other team data. A successful retry leaves it in place. Deleting the completed team folder removes the records in that folder only. Treat any leftover staging folder as private too.
 
-One thing is written outside that folder. At the start of a Claude Code session, the AXS plugin appends one line, `export AXS_SESSION=<session id>`, to the environment file Claude Code provides for that session, so that the session's later commands carry the same session marker. Claude Code keeps that file with its own session data; deleting the team folder does not remove it. The directory edition and the Codex plugin write nothing outside the team folder.
+When Claude Code supplies a session identifier and an environment file, the AXS plugin appends `export AXS_SESSION=<session id>` to that file at session start. Later commands carry the same session marker. Claude Code manages the file separately. Deleting the team folder leaves it in place. The directory edition and the Codex plugin do not write this marker.
 
 ## Network
 
-AXS makes no network connections. The package and its commands, the plugins' hooks and monitor, and the skill do not send anything anywhere. A record reaches another session only through the shared folder on the same machine.
+AXS makes no network connections of its own. Sessions exchange records through the shared folder on the same machine.
 
-If you configure a signal command for a participant with `axs set-signal`, AXS starts the program you chose when a record arrives for that participant. What that program does, including any network use, is up to the program.
+An operator can configure a signal program with `axs enroll --signal-command` or `axs set-signal --signal-command`. AXS can start that program to cue a participant when a record arrives or when someone requests a signal. The program controls what it does with the cue, including any network use.
 
 ## Other services
 
