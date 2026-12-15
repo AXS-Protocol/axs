@@ -22,6 +22,10 @@ class FirstExchange(ScenarioCase):
         self.assertIn("answered", str(self.ok(self.call("help", "await"))))
         for topic in ("agent", "history", "recover"):
             self.assertIn("help", self.ok(self.call("help", topic)))
+        for topic in ("agent", "check"):
+            guide = str(self.ok(self.call("help", topic)))
+            self.assertIn("due", guide)
+            self.assertIn("empty", guide)
         self.usage(self.call("help", "unknown"))
         self.assertIn("--commons", self.usage(self.call("status"))["usage"])
         self.assertIn("--since 0", self.usage(self.call("read", "--all"))["usage"])
