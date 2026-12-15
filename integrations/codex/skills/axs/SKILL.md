@@ -5,7 +5,7 @@ description: Use AXS to read and answer records, share files and check delivery 
 
 ## Start here
 
-Use only the exact command your operator assigned. Run each example after that path, or after `"$AXS_COMMAND"` if the integration set it. Never choose another participant. Without an assignment, ask the operator.
+Use only the exact command your operator assigned. Run each example after that absolute path, written out in full in every call. Don't run it through `$AXS_COMMAND` or another shell variable: permission rules can't match a variable, so such calls may be refused. If the integration names the path at startup, use that. Never choose another participant. Without an assignment, ask the operator.
 
 **AXS 0.5.1** lacks `check`, `ask`, `answer` and the new help topics. For every `check` below, use `worklist` and `pending`. Read corrections and receive as below. Only answer labels in `pending`’s `owed_by_me`. Use `submit --to NAME --kind question --body TEXT` to ask and `submit --to AUTHOR --kind result --cause LABEL --body TEXT` to answer.
 

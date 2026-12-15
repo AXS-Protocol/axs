@@ -3,6 +3,7 @@
 import json
 import os
 import select
+import shlex
 import signal
 import subprocess
 import unittest
@@ -159,6 +160,7 @@ class SessionIntegration(unittest.TestCase):
         self.assertEqual(manifest["name"], entry["name"])
         hooks = source / "hooks/hooks.json"
         monitor = json.loads((CLAUDE / "monitors/monitors.json").read_text())[0]
+        cue = shlex.quote(self.env["AXS_COMMAND"])
         with subprocess.Popen(
             ["sh", "-c", monitor["command"]],
             env=self.env,
@@ -169,24 +171,27 @@ class SessionIntegration(unittest.TestCase):
             try:
                 self.team.submit("author", "reader", "question", "private words")
                 self.assertTrue(select.select([watch.stdout], [], [], 10)[0])
-                self.assertEqual(watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" check')
+                self.assertEqual(watch.stdout.readline().strip(), f"AXS: run {cue} check")
                 self.assertEqual(self.team.ok_as("reader", "watch", "--seconds", "0")["new"], 1)
                 self.team.ok_as("reader", "worklist")
                 self.team.ok_as("reader", "receive", "author-1")
                 self.team.submit("author", "reader", "note", "private words")
                 self.assertTrue(select.select([watch.stdout], [], [], 5)[0])
-                self.assertEqual(watch.stdout.readline().strip(), 'AXS: run "$AXS_COMMAND" check')
+                self.assertEqual(watch.stdout.readline().strip(), f"AXS: run {cue} check")
             finally:
                 os.killpg(watch.pid, signal.SIGTERM)
         start = self.hook(hooks, "SessionStart", source="compact")
         context = start["hookSpecificOutput"]["additionalContext"]
         self.assertIn("reader", context)
         self.assertIn("author-2", context)
+        self.assertIn(f"Run {cue} check for direct work", context)
+        self.assertNotIn("$AXS_COMMAND", context)
         self.assertEqual(self.team.ok_as("reader", "whoami")["worklist"], 1)
         self.team.ok_as("reader", "receive", "author-2")
         blocked = self.hook(hooks, "Stop", last_assistant_message="Done")
         self.assertEqual(blocked["decision"], "block")
         self.assertIn("author-1", blocked["reason"])
+        self.assertIn(f"Run {cue} pending", blocked["reason"])
         self.assertNotIn("decision", self.hook(hooks, "Stop", stop_hook_active=True))
         self.team.submit("reader", "author", "result", "yes", "--cause", "author-1")
         self.assertEqual(self.hook(hooks, "Stop"), {})

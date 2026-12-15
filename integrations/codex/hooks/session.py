@@ -4,9 +4,12 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import sys
 
 COMMAND = os.environ.get("AXS_COMMAND", "")
+# The model gets the literal path: a permission rule can match it, but not a variable.
+SHOWN = shlex.quote(COMMAND) if os.path.isabs(COMMAND) else '"$AXS_COMMAND"'
 CHECK = 'AXS unavailable. Check AXS_COMMAND and run "$AXS_COMMAND" whoami to verify your identity.'
 
 
@@ -18,7 +21,7 @@ def catch_up(actor):
     gap = actor["skipped"]
     return (
         f"AXS skipped broadcasts: {gap['records']}. Before checking direct work, run "
-        f'"$AXS_COMMAND" read --since {gap["since"]} --all and follow the pages. '
+        f"{SHOWN} read --since {gap['since']} --all and follow the pages. "
     )
 
 
@@ -88,7 +91,7 @@ async def watch():
                 notify = any(participant in row["record"]["recipients"] for row in page["items"])
                 more = page["more"]
             if notify:
-                print(f'AXS: run "$AXS_COMMAND" {command}', flush=True)
+                print(f"AXS: run {SHOWN} {command}", flush=True)
                 delay = 2
             if not more:
                 break
@@ -99,9 +102,9 @@ async def start():
     actor = await call("whoami")
     command = await direct_command()
     guidance = (
-        'Run "$AXS_COMMAND" check for direct work and "$AXS_COMMAND" help agent for guidance. '
+        f"Run {SHOWN} check for direct work and {SHOWN} help agent for guidance. "
         if command == "check"
-        else 'Run "$AXS_COMMAND" worklist for items and "$AXS_COMMAND" pending for open answers. '
+        else f"Run {SHOWN} worklist for items and {SHOWN} pending for open answers. "
     )
     if "skipped" in actor:
         work = catch_up(actor)
@@ -126,7 +129,9 @@ async def start():
         f"{work}"
         f"Answers you owe: {actor['owed_by_me']}. Answers you await: {actor['owed_to_me']}. "
         f"Drafts: {actor['drafts']}. "
-        'Run "$AXS_COMMAND" whoami. If the name or commons is wrong, stop and tell your user. '
+        f"Your command is {SHOWN}. Write it out in full in every call, never through a shell "
+        "variable, so permission rules can match it. "
+        f"Run {SHOWN} whoami. If the name or commons is wrong, stop and tell your user. "
         f"Check for skipped records first. {guidance}"
         "Read each item and corrections before you "
         "receive it. Only open questions and requests need an answer. "
@@ -166,7 +171,7 @@ async def hook(event):
     return {
         "decision": "block",
         "reason": (
-            'Run "$AXS_COMMAND" pending. Answer what you can. If you still owe answers, '
+            f"Run {SHOWN} pending. Answer what you can. If you still owe answers, "
             "tell the user why and include this exact line:\n" + notice
         ),
     }
@@ -180,7 +185,7 @@ async def main():
         else:
             print(json.dumps(await hook(json.load(sys.stdin))))
     except LostReplyError:
-        notice = CHECK + ' After lost output, run "$AXS_COMMAND" read --since 0 --all.'
+        notice = CHECK + f" After lost output, run {SHOWN} read --since 0 --all."
         print(notice if monitoring else json.dumps({"systemMessage": notice}), flush=True)
     except (OSError, ValueError, KeyError, TypeError):
         print(CHECK if monitoring else json.dumps({"systemMessage": CHECK}), flush=True)

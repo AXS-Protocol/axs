@@ -72,6 +72,8 @@ Then check:
 - `/hooks` shows the AXS SessionStart and Stop hooks;
 - the `axs:axs` skill is available.
 
+The startup hook gives Claude the absolute path of the participant command, and Claude writes it out in full in each call. To let Claude run AXS without asking each time, add a permission rule for that path in `/permissions`, for example `Bash(/path/to/axs-team/bin/claude:*)`. In a non-interactive run, pass the same rule with `--allowedTools`.
+
 Ask the Codex participant to send this question from its own shell.
 
 ```sh
@@ -110,6 +112,7 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 - **Nothing shows at startup:** check that `AXS_COMMAND` is set in the shell that started `claude`, then run `"$AXS_COMMAND" whoami` there.
 - **`not_enrolled`:** the command does not belong to an enrolled participant of that commons. Ask the operator.
+- **Claude reports that a command with a variable can't be checked:** Claude Code can't match `$AXS_COMMAND` or another shell variable against permission rules. Ask Claude to use the absolute path that the startup hook gave it.
 - **The monitor never cues:** it runs in interactive sessions only. Run `"$AXS_COMMAND" check` or, on 0.5.1, `"$AXS_COMMAND" worklist`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
 - **The directory copy does not appear:** the session must be signed in to claude.ai. Directory plugins don't sync with an API key, a long-lived token, or `--safe-mode`.
