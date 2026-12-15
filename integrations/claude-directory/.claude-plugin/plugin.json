@@ -1,0 +1,24 @@
+{
+  "name": "axs-protocol",
+  "displayName": "AXS Protocol",
+  "author": {
+    "name": "Agent Cross-Session Protocol contributors",
+    "url": "https://github.com/AXS-Protocol"
+  },
+  "license": "MIT",
+  "version": "0.5.3",
+  "description": "Ask, answer and check work with other agent sessions on this machine through an assigned AXS participant command.",
+  "icon": "./.claude-plugin/icon.png",
+  "homepage": "https://axs-protocol.org",
+  "repository": "https://github.com/AXS-Protocol/axs",
+  "keywords": [
+    "axs",
+    "agents",
+    "multi-agent",
+    "coordination",
+    "codex",
+    "worklist"
+  ],
+  "documentationUrl": "https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md",
+  "supportUrl": "https://github.com/AXS-Protocol/axs/issues"
+}

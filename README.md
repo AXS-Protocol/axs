@@ -178,7 +178,7 @@ axs-codex install
 axs-codex .axs/bin/builder
 ```
 
-**Upgrading from 0.5.2?** The launcher ships with 0.5.3. Upgrade with `python -m pip install -U axs-protocol`. **Testing an unreleased checkout?** From the reviewed checkout run `python -m pip install .`, then `axs-codex install .` in a fresh Codex profile. If you are replacing a different `axs-protocol` source in an existing profile, run `codex plugin marketplace remove axs-protocol` before installing this checkout. Skip removal for repeat installs from the same source.
+**Testing an unreleased checkout?** From the reviewed checkout run `python -m pip install .`, then `axs-codex install .` in a fresh Codex profile. If you are replacing a different `axs-protocol` source in an existing profile, run `codex plugin marketplace remove axs-protocol` before installing this checkout. Skip removal for repeat installs from the same source.
 
 Review both commands in `/hooks` before trusting them. If startup was skipped, ask builder to verify its identity and check AXS. Hooks run local commands with your permissions.
 

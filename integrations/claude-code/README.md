@@ -34,21 +34,14 @@ Give each session only its own `handoff`. Paste it into a running session for di
 
 ### 3. Add the plugin
 
-From the Claude plugin directory:
-1. Open Customize, then Plugins, on claude.ai: https://claude.ai/customize/plugins
-2. Find AXS and choose Add.
-3. Claude Code v2.1.273 or later checks for plugins at startup when signed in to the same account. Look for `axs@synced` in `/plugin`. If a change downloads after startup, `/reload-plugins` applies it. Start a new session after sync from the shell where you exported `AXS_COMMAND` (step 4) so the startup hook can supply its context.
-
-If AXS is not listed for your account, use the GitHub marketplace below.
-
-To install from the project's own marketplace on GitHub, run
+Install this plugin from the project's own marketplace on GitHub:
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
 claude plugin install axs@axs-protocol
 ```
 
-Use one or the other, not both. If both are present, the marketplace copy loads and the directory copy does not.
+The Claude plugin directory lists a separate edition, [AXS Protocol](../claude-directory/README.md), with the skill alone: the directory accepts hooks, monitors and scripts only from verified organizations. For the startup check, the monitor and the stop check, use this plugin from the marketplace. Install one edition, not both.
 
 ### 4. Start the session
 
