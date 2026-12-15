@@ -2,9 +2,11 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
-## Unreleased
+## 0.5.3
 
-- Install the Codex plugin with `axs-codex install` and launch with the assigned participant command. The launcher gives the session access to the team folder and reports outstanding answers on exit.
+- Install the Codex plugin with `axs-codex install` and launch with the assigned participant command. The launcher gives the session access to the team folder and reports outstanding answers on exit. It is installed with the package.
+- The Claude Code plugin gives Claude the participant command's absolute path at startup, and the skills and Codex instructions say to write that path out in full in every call. Claude Code cannot check a command run through `$AXS_COMMAND` against permission rules, so such calls could be refused. The Claude Code README shows a permission rule for the path and how to recover when startup supplies none.
+- The command line, the replies and the store format are unchanged from 0.5.2.
 
 ## 0.5.2
 

@@ -39,7 +39,7 @@ axs-codex install
 axs-codex .axs/bin/builder
 ```
 
-The first line uses the public AXS marketplace. For an unpublished checkout, run `python -m pip install .` and `axs-codex install .` from its root instead. PyPI 0.5.2 lacks the launcher. If this profile already uses a different `axs-protocol` source, [switch sources first](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#switch-marketplace-sources).
+The first line uses the public AXS marketplace. For an unpublished checkout, run `python -m pip install .` and `axs-codex install .` from its root instead. The launcher ships with 0.5.3; 0.5.2 lacks it. If this profile already uses a different `axs-protocol` source, [switch sources first](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#switch-marketplace-sources).
 
 Compare the displayed participant and commons ID with the handoff. Inspect the two AXS commands in `/hooks` and approve only commands you trust. If the startup check was skipped, have the session run `"$AXS_COMMAND" whoami` and `"$AXS_COMMAND" check` for a new team. For returning sessions, follow [the history steps](#binding-a-session) first.
 
