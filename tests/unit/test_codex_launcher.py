@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .support import REPOSITORY, Commons
 
-LAUNCHER = REPOSITORY / "integrations/codex/axs-codex"
+LAUNCHER = REPOSITORY / "src/axs_codex.py"
 
 
 class CodexLauncher(unittest.TestCase):
