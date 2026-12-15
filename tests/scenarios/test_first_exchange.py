@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import subprocess
 import sys
 
-from .harness import REPO, ScenarioCase, axs, new_id, run
+from .harness import REPO, ScenarioCase, axs, base_env, new_id, run
 
 
 class FirstExchange(ScenarioCase):
@@ -38,34 +37,52 @@ class FirstExchange(ScenarioCase):
         self.assertIn("--since 0", self.usage(self.call("read", "--all"))["usage"])
         self.assertEqual(list(self.root.iterdir()), [])
 
-    def test_plugin_with_a_participant_without_check(self):
-        c = self.commons("lead", "builder")
-        self.ok(c.sym("lead", "ask", "builder", "private body", via="wrapper"))
+    def plugin_start(self, c, client, status, choice):
         wrapper = self.root / "participant"
-        usage = json.dumps({"ok": False, "usage": "axs: argument command: invalid choice: 'check'"})
+        trace = self.root / "calls"
+        trace.write_text("")
+        usage = json.dumps({"ok": False, "usage": f"invalid choice: '{choice}'"})
         wrapper.write_text(
             "#!/bin/sh\n"
+            f'echo "$*" >> {shlex.quote(str(trace))}\n'
             'if [ "$1" = help ] && [ "$2" = check ]; then\n'
             f"    echo {shlex.quote(usage)}\n"
-            "    exit 64\n"
+            f"    exit {status}\n"
             "fi\n"
             'if [ "$1" = check ]; then exit 64; fi\n'
             f'exec {shlex.quote(str(c.wrapper("builder")))} "$@"\n'
         )
         wrapper.chmod(0o700)
+        script = REPO / "integrations" / client / "hooks/session.py"
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", script],
+            input='{"hook_event_name":"SessionStart"}',
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=15,
+            cwd=self.root,
+            env=base_env({"AXS_COMMAND": wrapper}),
+        )
+        return json.loads(result.stdout), trace.read_text().splitlines()
+
+    def test_plugin_rejects_unrelated_probe_failures(self):
+        c = self.commons("lead", "builder")
+        for client in ("claude-code", "codex"):
+            for status, choice in ((64, "worklist"), (2, "check")):
+                with self.subTest(client=client, status=status, choice=choice):
+                    reply, calls = self.plugin_start(c, client, status, choice)
+                    self.assertIn("AXS unavailable", reply.get("systemMessage", ""))
+                    self.assertNotIn("hookSpecificOutput", reply)
+                    self.assertEqual(calls, ["whoami", "help check"])
+
+    def test_plugin_with_a_participant_without_check(self):
+        c = self.commons("lead", "builder")
+        self.ok(c.sym("lead", "ask", "builder", "private body", via="wrapper"))
         for client in ("claude-code", "codex"):
             with self.subTest(client=client):
-                script = REPO / "integrations" / client / "hooks/session.py"
-                result = subprocess.run(
-                    [sys.executable, "-I", "-B", script],
-                    input='{"hook_event_name":"SessionStart"}',
-                    text=True,
-                    capture_output=True,
-                    check=True,
-                    timeout=15,
-                    env={**os.environ, "AXS_COMMAND": str(wrapper)},
-                )
-                reply = json.loads(result.stdout)
+                reply, calls = self.plugin_start(c, client, 64, "check")
+                self.assertEqual(calls, ["whoami", "help check", "worklist", "pending"])
                 self.assertIn("hookSpecificOutput", reply)
                 context = reply["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("lead-1", context)
