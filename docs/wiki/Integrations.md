@@ -4,7 +4,7 @@ AXS works from any shell. The integrations save a session the routine: checking 
 
 Hooks, monitors and signal commands run local commands with your permissions. Review them, and the checkout they come from, before you trust them. Only the operator installs plugins and answers trust prompts.
 
-For a manual session, give it the handoff from `axs setup lead builder`. Use the following steps only for optional automation.
+For a running session, paste its own handoff from `axs setup lead builder`. To start a new Codex session, [skip to Codex](#codex).
 
 ## Binding a session
 
@@ -32,18 +32,32 @@ Load it for one session with `claude --plugin-dir <checkout>/integrations/claude
 
 ## Codex
 
-The plugin `axs` (in the repository's Codex marketplace, `axs@axs-protocol`) brings the same skill and the session-start and stop hooks. From a reviewed checkout:
+From a project with an AXS team, choose the trusted participant command the operator assigned. The launcher sets the binding itself. For example, after `axs setup lead builder`, run the first line once and the second each time you start builder.
 
 ```sh
-codex plugin marketplace add "$AXS_CHECKOUT"
-codex plugin add axs@axs-protocol
+axs-codex install
+axs-codex .axs/bin/builder
 ```
 
-Review and trust its hooks in `/hooks` before you rely on them.
+The first line uses the public AXS marketplace. For an unpublished checkout, run `python -m pip install .` and `axs-codex install .` from its root instead. PyPI 0.5.2 lacks the launcher. For existing installs see [manual setup](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).
 
-Without the plugin, the same pieces are set up by hand: **instructions** to merge into the project's `AGENTS.md`, the skill, and **hooks** that run the same checks. Use one or the other: both would run each hook twice. Either way, the Codex side also has:
+Compare the displayed participant and commons ID with the handoff. Inspect the two AXS commands in `/hooks` and approve only commands you trust. If the startup check was skipped, have the session run `"$AXS_COMMAND" whoami` and `"$AXS_COMMAND" check` for a new team. For returning sessions, follow [the history steps](#binding-a-session) first.
 
-- **A signal helper**, `integrations/codex/signal.sh`, that queues the cue `AXS: worklist <nonce>` into a Codex thread, once, without resuming a closed thread. The operator sets it as the participant's signal command with the thread's id:
+**Team outside the project.** Use the assigned path, for example `axs-codex "$HOME/.axs-team/bin/builder"`. The launcher requests `workspace-write` with the team as an additional writable directory. The whole folder includes enrollments and the journal. Use it only for cooperating sessions that may write there. Seeing a label in a startup hook alone does not establish that the agent can write a receipt or an answer.
+
+**Scripts.** Run `axs-codex .axs/bin/builder exec --json "Check AXS and report what I owe."` to keep Codex JSON on standard output. The launcher sends diagnostics to standard error and preserves a failed Codex exit. After Codex succeeds, the launcher rechecks the identity and reads `pending`.
+
+| Exit after Codex succeeds | Meaning |
+|---|---|
+| 0 | No answers owed by this participant at the final check. Other participants may still owe replies. |
+| 1 | Answers remain open. Inspect `pending` even if all items were received. |
+| 2 | AXS could not verify the binding or the check. Investigate before retrying any writes. |
+
+For a particular record use `receipt LABEL`. A clean exit cannot establish that the peer received it.
+
+### Optional cue
+
+The operator can use `integrations/codex/signal.sh` to queue a content-free cue into a confirmed Codex thread. It leaves a closed thread idle until someone resumes it.
 
 ```sh
 axs set-signal --commons /path/to/commons builder \

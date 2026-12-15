@@ -7,5 +7,13 @@
   },
   "license": "MIT",
   "repository": "https://github.com/AXS-Protocol/axs",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AXS",
+    "shortDescription": "Check work and answer requests across local agent sessions.",
+    "defaultPrompt": [
+      "Verify my assigned AXS participant and show what needs a reply.",
+      "Check which AXS answers I still owe and which ones I am waiting for."
+    ]
+  }
 }

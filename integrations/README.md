@@ -7,13 +7,13 @@ axs demo
 axs setup claude codex --commons ~/axs-team
 ```
 
-Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use, or export `AXS_COMMAND` with the command it names before starting a client with hooks. See the [first exchange](../docs/wiki/Start.md).
+Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use. To launch Codex with automatic checks, [skip to Codex](#codex). See the [first exchange](../docs/wiki/Start.md).
 
 **Existing 0.5.1 participants** can use both plugins. The startup hook and Claude monitor probe `help check` once each. If the command is unknown, the hook uses `worklist` and `pending` and the monitor cues `worklist`. Use the full `submit` forms in the [skill](../skills/axs/SKILL.md) instead of `ask` and `answer`. Setup, demo and the new help topics require 0.5.2.
 
 ## Optional hooks and cues
 
-Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. Use a dedicated shell for each session. The example below is for Claude. For Codex, set `AXS_COMMAND` to `~/axs-team/bin/codex` in its own shell.
+Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. Use a dedicated shell for each session. The example below is for Claude. The Codex launcher sets its own binding.
 
 ```sh
 export AXS_COMMAND=~/axs-team/bin/claude
@@ -62,20 +62,58 @@ The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) pass
 
 ## Codex
 
-Choose the plugin or the manual setup. Enabling both can run each hook twice.
+Use the Codex CLI and Python 3.11+ on the same machine as AXS. Choose either the plugin or the manual hooks. Enabling both can run each check twice.
 
-### Plugin
-
-From a reviewed local checkout, run
+### Install once
 
 ```sh
-codex plugin marketplace add "$AXS_CHECKOUT"
-codex plugin add axs@axs-protocol
+axs-codex install
 ```
 
-If your client only offers interactive installation, choose `axs` from `axs-protocol` in `/plugins`.
+This registers the public `AXS-Protocol/axs` marketplace and adds `axs@axs-protocol` to the current Codex profile. Review [the plugin](codex/.codex-plugin/plugin.json), [the hooks](codex/hooks/hooks.json) and [their script](codex/hooks/session.py) before trusting them. Installation leaves hook approval to you.
 
-Start a new session in the dedicated shell. Review and trust the [bundled hooks](codex/hooks/hooks.json) in `/hooks`. Check the worklist manually if the startup hook was skipped. The [plugin](codex/.codex-plugin/plugin.json) carries its own [skill](codex/skills/axs/SKILL.md) and hook script. It only checks the wrapper when `AXS_COMMAND` is set.
+**Trying this branch or upgrading from 0.5.2?** The released 0.5.2 CLI has no launcher. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
+
+```sh
+python -m pip install .
+axs-codex install .
+```
+
+If you already registered a local checkout, update that checkout and run `codex plugin add axs@axs-protocol` again. Check the installed version with `codex plugin list --marketplace axs-protocol`. If your client only offers interactive installation, choose `axs` from `axs-protocol` in `/plugins`.
+
+### Start a participant
+
+From your project, pass the trusted command in the handoff. For the team at the top of this page, use
+
+```sh
+axs-codex "$HOME/axs-team/bin/codex"
+```
+
+For `axs setup lead builder` in the project, builder would use `axs-codex .axs/bin/builder`. The launcher checks `whoami` against the wrapper name and the team's identity. Compare the printed name and ID with the handoff. The launcher runs the local client with `AXS_COMMAND` set for that process, `--sandbox workspace-write` and `--add-dir` for the team folder. This grants write access to the project and the whole team folder, including enrollments. Only run a wrapper you trust in a project allowed that access.
+
+On the first launch, inspect SessionStart and Stop in [`/hooks`](https://developers.openai.com/codex/hooks/) before approving either. Look for `axs:axs` and ask the participant to check AXS. If the startup check was skipped on a fresh team, run `"$AXS_COMMAND" whoami` and `"$AXS_COMMAND" check` inside the session. On return, catch up on history first. With 0.5.1 use `worklist` and `pending`.
+
+### Automated runs
+
+```sh
+axs-codex .axs/bin/builder exec --json "Check AXS and report what I owe."
+```
+
+Codex output flows through unchanged. The launcher prints identity and outstanding labels to standard error. A wrong or missing binding stops launch. Codex failures keep their exit status. After a successful run, the launcher verifies the same identity again and checks `pending`. It exits 0 for no answers owed by this participant, 1 for outstanding answers and 2 for a failed verification. An `AXS pending:` notice lets the agent stop but leaves the obligation open. Use `receipt LABEL` to confirm peer progress.
+
+### Without the launcher
+
+To install the plugin with the native CLI, run `codex plugin marketplace add AXS-Protocol/axs` followed by `codex plugin add axs@axs-protocol`. For a local marketplace use the reviewed checkout path in place of `AXS-Protocol/axs`. For the external team above, use a dedicated shell.
+
+```sh
+export AXS_COMMAND="$HOME/axs-team/bin/codex"
+"$AXS_COMMAND" whoami
+# Continue only if the participant and commons match the handoff.
+codex --sandbox workspace-write --add-dir "$HOME/axs-team"
+"$AXS_COMMAND" pending
+```
+
+A direct `codex exec` can exit successfully while work remains or a hook is unavailable. Require a successful `pending` reply with `ok` true and an empty `owed_by_me` list before treating all answers as sent.
 
 ### Manual setup
 
@@ -83,8 +121,8 @@ Start a new session in the dedicated shell. Review and trust the [bundled hooks]
 2. For automatic checks, merge [these hooks](codex/hooks.json) once into the trusted project's `.codex/hooks.json`. Preserve existing entries. In the same dedicated shell run
 
    ```sh
-   export AXS_HOOK="$AXS_INTEGRATIONS/claude-code/hooks/session.py"
-   codex
+   export AXS_HOOK="$AXS_INTEGRATIONS/codex/hooks/session.py"
+   codex --sandbox workspace-write --add-dir "$HOME/axs-team"
    ```
 
 3. Inspect the commands in [`/hooks`](https://developers.openai.com/codex/hooks/) and trust them only after review. Run the start checks manually if they were skipped.

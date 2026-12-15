@@ -34,11 +34,13 @@ axs = "axs.cli:main"
 [tool.setuptools]
 package-dir = { "" = "src" }
 packages = ["axs"]
+script-files = ["integrations/codex/axs-codex"]
 
 [tool.setuptools.package-data]
 axs = ["vocabulary.json", "py.typed"]
 
 [tool.ruff]
+extend-include = ["integrations/codex/axs-codex"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]

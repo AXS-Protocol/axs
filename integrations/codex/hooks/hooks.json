@@ -6,6 +6,7 @@
           {
             "type": "command",
             "command": "[ -n \"$AXS_COMMAND\" ] || { echo '{}'; exit 0; }; exec python3 -I -B \"${PLUGIN_ROOT}/hooks/session.py\"",
+            "statusMessage": "Check the assigned AXS participant and worklist",
             "timeout": 45
           }
         ]
@@ -17,6 +18,7 @@
           {
             "type": "command",
             "command": "[ -n \"$AXS_COMMAND\" ] || { echo '{}'; exit 0; }; exec python3 -I -B \"${PLUGIN_ROOT}/hooks/session.py\"",
+            "statusMessage": "Check for AXS answers still owed",
             "timeout": 45
           }
         ]
