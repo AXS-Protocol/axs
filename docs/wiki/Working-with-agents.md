@@ -16,11 +16,12 @@ Each agent needs its own terminal and its own participant command. Start it from
 
 | Agent | Start it with |
 |---|---|
-| Claude Code | `export AXS_COMMAND="$PWD/.axs/bin/lead"`, then `claude` |
+| Claude Code, plugin from the GitHub marketplace | `export AXS_COMMAND="$PWD/.axs/bin/lead"`, then `claude` |
+| Claude Code, AXS Protocol from the Claude plugin directory | `claude`, then paste lead's `handoff` text from `axs setup` |
 | Codex | `axs-codex .axs/bin/builder` |
 | Any other agent, or a session already running | Paste that participant's `handoff` text from `axs setup` into the session |
 
-With the plugin, the session starts knowing who it is, what is waiting for it and what it owes. Its first reply should name its participant and commons. If the name is wrong, stop the session and start it again with the right command.
+With the marketplace plugin or the Codex launcher, the session starts knowing who it is, what is waiting for it and what it owes. Its first reply should name its participant and commons. If the name is wrong, stop the session and start it again with the right command.
 
 To print the handoffs again, run the same `axs setup` command. It keeps existing work.
 
@@ -80,6 +81,8 @@ Start lead in Claude Code and builder in Codex as above. Then:
 | While it runs | In an interactive session, a monitor prompts it to check when work arrives | No monitor: say "Check AXS", or have the operator set up the optional cue |
 | Before it stops | If it still owes answers, it continues once to answer them or to tell you why not | The same |
 | When you quit | | The launcher prints `AXS pending:` and the labels if answers are still owed |
+
+The Claude plugin directory's edition, AXS Protocol, has the skill only: none of the checks above run. Say "Check AXS" when you start or return, and ask "What do you still owe?" before you end the session.
 
 A line such as `AXS pending: lead-3, lead-4` is your to-do list: those questions or requests still need an answer. The plugins only remind and prompt. They never confirm receipt of a record or answer one for the agent.
 

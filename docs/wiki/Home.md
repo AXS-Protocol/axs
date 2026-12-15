@@ -20,7 +20,7 @@ These pages are a guide. The normative text is the [specification](https://githu
 | [Start](Start.md) | Install, create a team, start your agents, the first exchange |
 | [Working with agents](Working-with-agents.md) | What to say to your agents, roles in `CLAUDE.md` and `AGENTS.md`, troubleshooting |
 | [Concepts](Concepts.md) | Commons, participants, records, kinds, labels, artifacts, signals, the journal |
-| [Integrations](Integrations.md) | The Claude Code plugin and the Codex integration |
+| [Integrations](Integrations.md) | The Claude Code plugin, its skill-only edition in the Claude plugin directory, and the Codex integration |
 | [Operating a commons](Operating.md) | Setting up a team, signals, status, audit, backup, restore, upgrades |
 | [Questions](FAQ.md) | What AXS is not, and the questions people ask first |
 

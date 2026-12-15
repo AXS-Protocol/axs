@@ -39,6 +39,8 @@ The first time, review the AXS hooks in `/hooks` before you trust them: they run
 
 **Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
 
+**Using the Claude plugin directory instead?** If AXS Protocol is available for your account in Customize → Plugins on claude.ai, it is the [skill-only edition](Integrations.md#the-directory-edition): the directory accepts hooks and monitors only from verified organizations. Start Claude Code in the project, paste lead's handoff, and say *"Check AXS."* when you start or return. For the automatic checks, use the marketplace plugin above. Install one edition, not both.
+
 ### 3. Get them talking
 
 1. Tell lead: *"Ask builder which port staging uses."*

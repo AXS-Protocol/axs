@@ -45,6 +45,8 @@ The first time, review the AXS hooks in `/hooks` before you trust them: they run
 
 **Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
 
+**Using the Claude plugin directory instead?** If AXS Protocol is available for your account in Customize → Plugins on claude.ai, it is the [skill-only edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md): the directory accepts hooks and monitors only from verified organizations. Start Claude Code in the project, paste lead's handoff, and say *"Check AXS."* when you start or return. For the automatic checks, use the marketplace plugin above. Install one edition, not both.
+
 ### 3. Get them talking
 
 1. Tell lead: *"Ask builder which port staging uses."*
@@ -167,6 +169,7 @@ An idle session reads nothing. When a record is admitted, the commons cues each 
 These optional plugins add automatic checks and cues. An already running session can use its handoff directly. For what to say to your agents once the plugins are installed, see [Working with agents](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md).
 
 - **Claude Code:** a plugin (`axs@axs-protocol`) with the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
+- **Claude plugin directory:** AXS Protocol (`axs-protocol`), the same skill without hooks or monitor, because the directory accepts those only from verified organizations. See [the directory edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md). Install one Claude Code edition, not both.
 - **Codex** uses the same skill and startup and stop checks. The optional queue helper can also cue a thread when work arrives.
 
 ### Codex

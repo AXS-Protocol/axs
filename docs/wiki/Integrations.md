@@ -30,6 +30,10 @@ The plugin `axs` (in the repository's marketplace, `axs@axs-protocol`) brings:
 
 Load it for one session with `claude --plugin-dir <checkout>/integrations/claude-code`, or install it for your sessions in one project from the checkout's marketplace (see the setup steps).
 
+### The directory edition
+
+The Claude plugin directory accepts hooks, monitors and scripts only from verified organizations, so it gets a separate edition, **AXS Protocol** (`axs-protocol`), with the skill `axs-protocol:axs` and nothing else. If it is available for your account, add it from Customize → Plugins on claude.ai and start Claude Code v2.1.273 or later signed in to the same account. Paste the participant's handoff into the session: it names the absolute command. Nothing checks AXS for the session at start, while it runs or before it stops, so say "Check AXS" when you start or return and ask "What do you still owe?" before you end. For those checks, use the plugin above from the GitHub marketplace instead. Install one edition, not both. Its steps are in [integrations/claude-directory](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md).
+
 ## Codex
 
 The `axs-codex` launcher requires AXS 0.5.3 or later. From a project with an AXS team, choose the trusted participant command the operator assigned. The launcher sets the binding itself. For example, after `axs setup lead builder`, run the first line once and the second each time you start builder.
