@@ -84,6 +84,27 @@ class SessionIntegration(unittest.TestCase):
                 self.assertNotIn("Worklist:", context)
         self.assertEqual(self.team.ok_as("reader", "whoami")["worklist"], 1)
 
+    def test_failed_probe_or_check_never_presents_via_worklist(self):
+        self.team.submit("author", "reader", "question", "private words")
+        wrapper = Path(self.team.temporary) / "error"
+        original = self.env["AXS_COMMAND"]
+        self.env["AXS_COMMAND"] = str(wrapper)
+        self.env["ORIGINAL"] = original
+        for action in ("help", "check"):
+            with self.subTest(action=action):
+                wrapper.write_text(
+                    "#!/bin/sh\n"
+                    f'if [ "$1" = {action} ]; then\n'
+                    '    echo \'{"ok":false,"refusal":{"code":"not_enrolled"}}\'\n'
+                    "    exit 2\n"
+                    "fi\n"
+                    'exec "$ORIGINAL" "$@"\n'
+                )
+                wrapper.chmod(0o700)
+                start = self.hook(CLAUDE / "hooks/hooks.json", "SessionStart")
+                self.assertIn("systemMessage", start)
+                self.assertEqual(self.team.ok_as("reader", "watch", "--seconds", "0")["new"], 1)
+
     def test_lost_startup_reply_gives_full_catch_up(self):
         lost = Path(self.team.temporary) / "lost"
         lost.write_text("#!/bin/sh\nprintf partial\nexit 74\n")

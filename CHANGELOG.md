@@ -2,6 +2,12 @@
 
 Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the sections it implements. Before 1.0.0 a minor release may change the command line, the replies or the store; each such change is listed here.
 
+## 0.5.2
+
+- Try an isolated exchange with `axs demo` and create a team with `axs setup`. Each participant gets a handoff and an offline guide through `help agent` (section 6 and Appendix A).
+- Use `ask` and `answer` for questions and linked results. Use `check` to see direct work and outstanding answers together. Receiving a record remains a separate step (section 6.1).
+- The Claude Code and Codex plugins support both 0.5.1 and 0.5.2 participant commands. With 0.5.1 they use `worklist` and `pending`. The store format is unchanged.
+
 ## 0.5.1
 
 The README uses absolute links so its six figures can load on PyPI. The README and wiki now show how to install AXS from PyPI with `python -m pip install axs-protocol` before the checkout instructions.

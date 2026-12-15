@@ -1,19 +1,28 @@
 # Connect a session to AXS
 
-**Already running a session?** Run `axs setup lead builder` in a shared writable project folder and give each session its own `handoff`. Let it verify `whoami`, read `help agent` and use `check` directly. This works with the installed CLI alone. See the [first exchange](../docs/wiki/Start.md).
+With **AXS 0.5.2 or later**, try the demo and set up a team on a machine both sessions can use.
+
+```sh
+axs demo
+axs setup claude codex --commons ~/axs-team
+```
+
+Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Paste it into a running session for direct CLI use, or export `AXS_COMMAND` with the command it names before starting a client with hooks. See the [first exchange](../docs/wiki/Start.md).
+
+**Existing 0.5.1 participants** can use both plugins. The startup hook and Claude monitor probe `help check` once each. If the command is unknown, the hook uses `worklist` and `pending` and the monitor cues `worklist`. Use the full `submit` forms in the [skill](../skills/axs/SKILL.md) instead of `ask` and `answer`. Setup, demo and the new help topics require 0.5.2.
 
 ## Optional hooks and cues
 
-Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. In a shell dedicated to **one session**, replace both paths and verify the participant and commons before starting.
+Use a trusted checkout, Python 3.11 or later on the path as `python3`, and the absolute participant command the operator assigned. Use a dedicated shell for each session. The example below is for Claude. For Codex, set `AXS_COMMAND` to `~/axs-team/bin/codex` in its own shell.
 
 ```sh
-export AXS_COMMAND=/absolute/path/to/commons/bin/reader
+export AXS_COMMAND=~/axs-team/bin/claude
 AXS_CHECKOUT=/absolute/path/to/checkout
 AXS_INTEGRATIONS="$AXS_CHECKOUT/integrations"
 "$AXS_COMMAND" whoami
 ```
 
-Read the first `whoami` reply before continuing, then catch up from the journal position you keep outside the session: `"$AXS_COMMAND" read --since KEPT --all`, following the pages and keeping each finished page's `next`; `--since 0` the first time or if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
+Stop if `whoami` differs from the handoff. A fresh team needs no catch-up. On return follow `"$AXS_COMMAND" help history` on 0.5.2. On both versions, resume from the journal position you keep outside the session with `"$AXS_COMMAND" read --since KEPT --all`, following the pages and saving each finished page’s `next`. Start at `0` if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
 
 Keep that binding out of shared shell profiles. Give each session its own participant. Hooks run local commands with your permissions. Review the wrapper, checkout and hook settings before enabling them.
 
@@ -47,7 +56,7 @@ claude
 
 After installation, start subsequent sessions with `claude` alone after checking the binding. Avoid loading a second copy with `--plugin-dir`.
 
-Check for the `axs:axs` skill and AXS hooks. The [plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) runs in interactive sessions only. It cues once for work already waiting at startup and renews a five-minute watch when idle. While work stays unpresented, it checks again after 2, 4, 8 and then 16 seconds. It drains further pages immediately and resets the delay to two seconds when it cues for a new arrival. It prompts the participant to run `check`. The monitor itself never presents or receives records. End the session to stop its monitor, even if you disable the plugin.
+Check for the `axs:axs` skill and AXS hooks. The [plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) runs in interactive sessions only. It cues once for work already waiting at startup and renews a five-minute watch when idle. While work stays unpresented, it checks again after 2, 4, 8 and then 16 seconds. It drains further pages immediately and resets the delay to two seconds when it cues for a new arrival. It prompts the participant to run `check` or, on 0.5.1, `worklist`. The monitor itself never presents or receives records. End the session to stop its monitor, even if you disable the plugin.
 
 The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) passes the Claude session id as `AXS_SESSION` for its own commands and appends an export to `CLAUDE_ENV_FILE` when provided. Subsequent shell commands can then carry the same marker. Check the participant's `markers` after an event. A missing marker gives no evidence of which session ran the command.
 
@@ -95,7 +104,7 @@ A new admission automatically cues each configured recipient unless a cue is out
 
 ## What to observe
 
-- On start, resume or compaction, [SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) shows identity and counts. If `whoami` shows a missed broadcast at startup, the first reader (hook or monitor) shows the recovery command. That notice is a hint: a broadcast that leaves the participant out while the session runs is not shown later, because each read, the monitor's included, moves the last-read time past it. Catch up from the kept position with `read --since KEPT --all` at each start and from time to time in a long session. A startup hook that sees the gap leaves the worklist for the session to check after recovery. Otherwise the hook runs `check`, which records presentation. It lists labels to receive and marks questions and requests as open, answered or released. Only open ones need a reply. The session still needs to read the complete records and corrections before receiving them. Hook context excludes peer bodies. The monitor also updates AXS's last-read time, so that time alone cannot establish human or model attention.
+- On start, resume or compaction, [SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) shows identity and counts. If `whoami` shows a missed broadcast at startup, the first reader (hook or monitor) shows the recovery command. That notice is a hint: a broadcast that leaves the participant out while the session runs is not shown later, because each read, the monitor's included, moves the last-read time past it. Catch up from the kept position with `read --since KEPT --all` at each start and from time to time in a long session. A startup hook that sees the gap leaves the worklist for the session to check after recovery. Otherwise the hook presents the first page through `worklist` on 0.5.1 or `check` on 0.5.2. That command lists labels to receive and marks questions and requests as open, answered or released. Only open ones need a reply. The session still needs to read the complete records and corrections before receiving them. Hook context excludes peer bodies. The monitor also updates AXS's last-read time, so that time alone cannot establish human or model attention.
 - Before stopping, unanswered questions and requests owed by this participant trigger one continuation unless the reply already includes the exact pending line. Answer or disclose the remaining labels. A repeated stop surfaces a warning instead of looping. A failed check warns that state is unknown.
 - Try a question between two disposable participants. Look for the cue, check the label on the worklist, then inspect the sender's receipt before and after explicit receipt and a linked result. A hook may present a record before a person or model sees it.
 
