@@ -93,9 +93,9 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 ## How it behaves
 
-- **At startup:** the hook shows the work waiting for the session's participant.
-- **While open:** the monitor cues once for work already waiting, then watches in five-minute rounds, checking again after 2, 4, 8 and 16 seconds while work stays unseen. It never runs `worklist` or `receive` itself; Claude does that, following the skill.
-- **At stop:** the hook reminds the session of requests it has received and not yet answered.
+- **At startup:** the hook lists labels to receive. Questions and requests show your answer state. Only open ones need a reply.
+- **While open:** the monitor cues once for work already waiting, then watches in five-minute rounds, checking again after 2, 4, 8 and 16 seconds while work stays unseen. It prompts Claude to run `check`. The monitor itself never presents or receives records.
+- **At stop:** the hook reminds the session of open questions and requests, even after receipt.
 - **A cue only speeds things up.** Nothing guarantees a cue for every record, so the session also checks its worklist at each start.
 
 ## Troubleshooting

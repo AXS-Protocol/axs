@@ -54,7 +54,7 @@ Presents the same complete items as `worklist` and shows direct obligations at t
 
 ### `ask NAME TEXT` and `answer RECORD TEXT`
 
-`ask builder "Which port?"` submits one question. `answer lead-1 "8443"` submits a result to the original author and cites that single record. Only a recipient of a question or request can answer it. Receipt is separate. Replace TEXT with `--body-stdin` for long or awkward text. Both accept `--id UUID` for an identical retry and use the normal submit reply, draft and signal rules. A new ID may send twice.
+`ask builder "Which port?"` submits one question. `answer lead-1 "8443"` submits a result to the original author and cites that single record. Only a recipient of a question or request can answer it. Read and receive before answering. If an answer was sent first, receive the item without sending a second result. For text starting with a dash, use `ask builder -- -hello` or `answer lead-1 -- -hello`. Only an exact `-h` or `--help` before the separator asks for help. Replace TEXT with `--body-stdin` for long or awkward text. Both accept `--id UUID` for an identical retry and use the normal submit reply, draft and signal rules. A new ID may send twice.
 
 ### `submit`
 

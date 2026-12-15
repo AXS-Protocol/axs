@@ -58,6 +58,17 @@ class Onboarding(unittest.TestCase):
             a.write_bytes(b.read_bytes())
             self.assertEqual(cli.run(argv).exit_status(), 2)
 
+    def test_setup_checks_identity_before_opening_a_store(self) -> None:
+        with tempfile.TemporaryDirectory() as parent:
+            target = Path(parent, ".axs")
+            argv = ["setup", "a", "b", "--commons", str(target)]
+            self.assertTrue(cli.run(argv).document()["created"])
+            with patch("axs.store.Store.open") as opened:
+                for data in (b"{}", b'{"axs":true}', b'{"axs":1,"name":"team","id":"bad"}'):
+                    (target / "commons.json").write_bytes(data)
+                    self.assertEqual(cli.run(argv).document()["refusal"]["code"], "commons_exists")
+                    opened.assert_not_called()
+
     def test_check_rolls_back_when_draft_listing_fails(self) -> None:
         c = Commons(self, "a", "b")
         c.ok_as("a", "ask", "b", "hello")

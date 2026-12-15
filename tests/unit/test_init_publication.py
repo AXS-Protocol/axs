@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import re
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,7 +29,9 @@ class InitPublication(unittest.TestCase):
         self.assertEqual(
             (ended.exit_status(), failure["code"], failure["committed"]), (4, code, "unknown")
         )
-        self.assertIn("commons.json", failure["next"])
+        self.assertEqual(
+            shlex.split(failure["next"]), ["axs", "status", "--commons", str(self.target)]
+        )
         document = json.loads((self.target / "commons.json").read_bytes())
         self.assertEqual(document["name"], "team")
         actual = document["id"]
@@ -97,6 +100,17 @@ class InitPublication(unittest.TestCase):
     def test_parent_sync_fails(self) -> None:
         ended = self.fail_sync(True, PermissionError(errno.EACCES, "sync"))
         self.check_published(ended, "PermissionError, EACCES")
+
+    def test_setup_publication_failure_points_to_the_same_team(self) -> None:
+        self.argv = ["setup", "a", "b", "--commons", str(self.target)]
+        ended = self.fail_sync(True, PermissionError(errno.EACCES, "sync"))
+        self.assertEqual(ended.exit_status(), 4)
+        failure = ended.document()["failure"]
+        command = shlex.split(failure["next"])
+        self.assertEqual(command, ["axs", "status", "--commons", str(self.target)])
+        status = cli.run(command[1:]).document()
+        self.assertIn(status["commons"]["id"], failure["detail"])
+        self.assertEqual(set(status["participants"]), {"a", "b"})
 
     def test_unmapped_errno_reports_only_the_exception_type(self) -> None:
         ended = self.fail_sync(True, OSError(987654, "sync error", str(self.parent)))

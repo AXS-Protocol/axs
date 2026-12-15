@@ -52,7 +52,7 @@ Lead's `check` shows **8443** in `items[0].record.body`. Both sides now have emp
 
 Use `items` for messages to read and receive. On a question or request, check `my_answer`. Reply only when it is `open`. If it is `answered` or `released`, receive the item after reading it and move on.
 
-An empty worklist can still leave you with a question to answer. Look at `due` in `check`. Run `read LABEL` for the original text and its list of correction labels. Run `read` again for each label in `corrected_by`, following any further corrections before acting.
+Even when `items` is empty, you still owe an answer for each entry in `due`. These entries have no `my_answer` field. Run `read LABEL` for the original text and its list of correction labels. Run `read` again for each label in `corrected_by`, following any further corrections before acting.
 
 | I want to… | Run with my assigned command |
 |---|---|

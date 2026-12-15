@@ -24,9 +24,9 @@ Keep that export out of shared shell profiles. In the project instructions the s
 The plugin `axs` (in the repository's marketplace, `axs@axs-protocol`) brings:
 
 - **The skill** `axs:axs`: how a session uses its commands, what each exit status means, how to recover an uncertain outcome.
-- **A SessionStart hook**: on start, resume or compaction, shows the session's identity and counts, then the first page of labels waiting, which presents them. After an `@all` record left the participant out, the first of the hook and the monitor to read shows the `read --since POSITION --all` command instead and leaves the worklist for after it. It passes the Claude session id as the session marker `AXS_SESSION`.
+- **A SessionStart hook**: on start, resume or compaction, shows identity and counts. The hook uses `check` to present the first page. Under “To receive” each question or request shows your answer state. Read and receive answered or released items without replying again. After an `@all` record left the participant out, the first of the hook and the monitor to read shows the `read --since POSITION --all` command instead and leaves the worklist for after it. It passes the Claude session id as the session marker `AXS_SESSION`.
 - **A Stop hook**: before the session stops, reports requests and questions it still owes, once.
-- **A monitor** (interactive sessions): cues the session when new work arrives, with a renewed five-minute watch while idle. It never receives records for the session.
+- **A monitor** (interactive sessions): prompts the session to run `check` when new work arrives, with a renewed five-minute watch while idle. It never receives records for the session.
 
 Load it for one session with `claude --plugin-dir <checkout>/integrations/claude-code`, or install it for your sessions in one project from the checkout's marketplace (see the setup steps).
 
