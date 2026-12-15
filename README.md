@@ -139,7 +139,7 @@ axs-codex install
 axs-codex .axs/bin/builder
 ```
 
-**Testing this branch?** PyPI 0.5.2 lacks the launcher. Run `python -m pip install .` and `axs-codex install .` from this reviewed checkout to use its launcher and plugin.
+**Testing this branch?** PyPI 0.5.2 lacks the launcher. From this reviewed checkout run `python -m pip install .`, then `axs-codex install .` in a fresh Codex profile. If you are replacing a different `axs-protocol` source in an existing profile, run `codex plugin marketplace remove axs-protocol` before installing this checkout. Skip removal for repeat installs from the same source.
 
 Review both commands in `/hooks` before trusting them. If startup was skipped, ask builder to verify its identity and check AXS. Hooks run local commands with your permissions.
 
