@@ -4,6 +4,7 @@ Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the s
 
 ## Unreleased
 
+- A privacy policy, [PRIVACY.md](PRIVACY.md): AXS collects nothing, keeps its records in the local team folder and makes no network connections. The directory edition names it in `privacyPolicyUrl`.
 - The Claude plugin directory gets its own edition, AXS Protocol (`integrations/claude-directory`), with the AXS skill alone. The directory accepts hooks, monitors and scripts only from verified organizations, so the full plugin with the startup check, monitor and stop check stays on the GitHub marketplace. The package is unchanged.
 
 ## 0.5.3

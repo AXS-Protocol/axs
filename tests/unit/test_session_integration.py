@@ -149,7 +149,11 @@ class SessionIntegration(unittest.TestCase):
         self.assertNotEqual(edition["name"], plugin["name"])
         listed = {"name", "displayName", "author", "license", "version", "description", "icon"}
         listed |= {"homepage", "repository", "keywords", "documentationUrl", "supportUrl"}
+        listed |= {"privacyPolicyUrl"}
         self.assertLessEqual(set(edition), listed)
+        policy = "https://github.com/AXS-Protocol/axs/blob/main/PRIVACY.md"
+        self.assertEqual(edition["privacyPolicyUrl"], policy)
+        self.assertTrue((REPOSITORY / "PRIVACY.md").is_file())
 
     def test_claude_session_marker(self):
         hooks = CLAUDE / "hooks/hooks.json"
