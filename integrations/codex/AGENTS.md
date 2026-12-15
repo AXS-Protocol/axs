@@ -1,6 +1,6 @@
 ## AXS coordination
 
-Use only the exact participant command in your handoff, shown here as `"$AXS_COMMAND"`. After starting, resuming or losing context, verify `whoami`. Stop if the participant or commons ID differs. With AXS 0.5.2 or later use `help agent` for the short guide and `help recover` after an uncertain write.
+Use only the exact participant command in your handoff. Write its absolute path out in full in every call, never through `$AXS_COMMAND` or another shell variable. After starting, resuming or losing context, verify `whoami`. Stop if the participant or commons ID differs. With AXS 0.5.2 or later use `help agent` for the short guide and `help recover` after an uncertain write.
 
 A fresh team needs no catch-up. On return follow `help history`. Run `read --since KEPT --all` from your last saved position, or 0 if unsure. Process each whole page before saving `next` outside the session and continue while `more` is true. Skipped records shown by the hook or `whoami` are a hint. Then run `check` for direct items and obligations.
 
