@@ -72,7 +72,7 @@ axs-codex install
 
 This registers the public `AXS-Protocol/axs` marketplace and adds `axs@axs-protocol` to the current Codex profile. Review [the plugin](codex/.codex-plugin/plugin.json), [the hooks](codex/hooks/hooks.json) and [their script](codex/hooks/session.py) before trusting them. Installation leaves hook approval to you.
 
-**Trying this branch or upgrading from 0.5.2?** The released 0.5.2 CLI has no launcher. Use a fresh Codex profile or [switch marketplace sources](#switch-marketplace-sources) if yours already points elsewhere. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
+**Upgrading from 0.5.2?** The 0.5.2 CLI has no launcher. Upgrade with `python -m pip install -U axs-protocol` to get it with 0.5.3. **Trying an unreleased checkout?** Use a fresh Codex profile or [switch marketplace sources](#switch-marketplace-sources) if yours already points elsewhere. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
 
 ```sh
 python -m pip install .

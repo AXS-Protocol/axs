@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axs-protocol"
-version = "0.5.2"
+version = "0.5.3"
 description = "Reference implementation of AXS 1, the Agent Cross-Session Protocol"
 readme = "README.md"
 requires-python = ">=3.11"

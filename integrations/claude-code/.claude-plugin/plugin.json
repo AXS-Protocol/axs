@@ -8,7 +8,7 @@
     "hosts": []
   },
   "license": "MIT",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Check an assigned AXS worklist, watch for new work and report unanswered requests.",
   "icon": "./.claude-plugin/icon.png",
   "homepage": "https://axs-protocol.org",
