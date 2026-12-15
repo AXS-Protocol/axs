@@ -487,24 +487,33 @@ def cued(signals: Any) -> int | None:
     return None if None in sent else 1 + sum(s for s in sent if s is not None)
 
 
-def presented(found: Observation) -> set[int]:
-    """The presentation times a worklist reply shows inside its own call."""
-    items = (found.reply or {}).get("items", [])
-    shown = [i.get("presented_at_ms") for i in items if isinstance(i, dict)]
+def presented(found: Observation) -> dict[int, set[str]]:
+    """The labels grouped by presentation time within this call's window."""
+    shown: dict[int, set[str]] = defaultdict(set)
     low, high = found.start_ms - 1, found.end_ms + 1
-    return {x for x in shown if isinstance(x, int) and not isinstance(x, bool) and low <= x <= high}
+    for item in (found.reply or {}).get("items", []):
+        at = item.get("presented_at_ms") if isinstance(item, dict) else None
+        if isinstance(at, int) and not isinstance(at, bool) and low <= at <= high:
+            record = item.get("record")
+            identity = record.get("id") if isinstance(record, dict) else None
+            shown[at].add(str(item.get("label") or identity))
+    return shown
 
 
 def counts(between: list[Observation]) -> list[int | None]:
-    """Each call's events, a presentation shown to two calls of one participant counted once."""
-    shown: set[tuple[str | None, int]] = set()
+    """Count repeated presentations once. Different pages can share a millisecond."""
+    shown: dict[tuple[str | None, int], set[str]] = {}
     found: list[int | None] = []
     for o in between:
         c = events(o)
         if o.command in VIEWS and c == 1:
-            keys = {(o.participant, at) for at in presented(o)}
-            c = len(keys - shown)
-            shown |= keys
+            pages = {(o.participant, at): labels for at, labels in presented(o).items()}
+            # Neither check nor worklist reports each item's presentation event position.
+            if any(shown[key] != labels for key, labels in pages.items() if key in shown):
+                c = None
+            else:
+                c = len(pages.keys() - shown.keys())
+            shown.update(pages)
         found.append(c)
     return found
 

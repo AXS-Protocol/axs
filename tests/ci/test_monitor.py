@@ -246,6 +246,23 @@ class Monitor(unittest.TestCase):
         page = (self.folder / "monitor" / "report.md").read_text("utf-8")
         self.assertIn("| 3 | 5 | 2 | first worklist (2) |", page)
 
+    def test_equal_presentation_times_on_different_pages_are_ambiguous(self) -> None:
+        first = [{"label": "a-1", "presented_at_ms": 160}]
+        both = [*first, {"label": "a-2", "presented_at_ms": 160}]
+        head5 = {"position": 5, "hash": "e" * 64}
+        self.write(
+            [
+                call("operator", "status", 100, {"ok": True, "journal": HEAD}, source="observer"),
+                call("first", "check", 150, {"ok": True, "items": first}, end_ms=170),
+                call("first", "check", 155, {"ok": True, "items": both}, end_ms=185),
+                call("operator", "status", 200, {"ok": True, "journal": head5}, source="observer"),
+            ]
+        )
+        status, out = self.check()
+        self.assertEqual(status, 0, out)
+        page = (self.folder / "monitor" / "report.md").read_text("utf-8")
+        self.assertIn("| p1 | 3 | 5 | ? |", page)
+
     def test_baseline_one_presentation_seen_by_two_overlapping_worklists_is_one_event(self) -> None:
         items = [{"label": "a-1", "presented_at_ms": 160}]
         self.write(
@@ -258,6 +275,9 @@ class Monitor(unittest.TestCase):
         )
         status, out = self.check()
         self.assertEqual(status, 0, out)
+
+        page = (self.folder / "monitor" / "report.md").read_text("utf-8")
+        self.assertIn("| p1 | 3 | 4 | 1 | first worklist |", page)
 
     def test_baseline_a_write_inside_a_head_call_leaves_the_count_unknown(self) -> None:
         self.write(
