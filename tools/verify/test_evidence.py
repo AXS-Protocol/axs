@@ -3,6 +3,7 @@
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -684,6 +685,14 @@ class OptionsReleasesAndCues(unittest.TestCase):
                     self.assertEqual(events_of(call), (1, 1))
                     self.assertEqual(call.option("--body"), flag)
                     self.assertTrue(asks_help([verb, flag, "--", target]))
+
+    def test_only_submit_expects_a_value_after_body(self) -> None:
+        for verb, flag in itertools.product(("ask", "answer", "read"), ("-h", "--help")):
+            with self.subTest(verb=verb, flag=flag):
+                call = made("me", [verb, "peer-1", "--body", flag], 0)
+                self.assertTrue(is_read(call))
+                self.assertEqual(events_of(call), (0, 0))
+                self.assertFalse(asks_help(["submit", "--body", flag]))
 
     def test_separator_preserves_bodies_causes_and_setup_names(self) -> None:
         oversized = made("me", ["ask", "peer", "--", "x" * 65537], 0)
