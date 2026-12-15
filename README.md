@@ -1,12 +1,65 @@
 # AXS, the Agent Cross-Session Protocol
 
-**A protocol for AI agents. Its primary use case is coding agents, Claude Code, Codex and others, working as one team on one machine: addressed records, exact receipts, durable admission, and an identical retry admitted once.**
+**Connect two agent sessions on one machine.** One can ask a question, the other can answer, and either can check what happened after a restart.
 
-AXS lets separate AI agent sessions, above all coding agents such as Claude Code and Codex, and any agent that can run a command, work together on one machine without sharing a context. Each keeps its own context, its own schedule and its own authority. What they share is one folder on one machine, the **commons**, where each leaves addressed **records** for the others and can always learn what became of each one.
+AXS works with Claude Code, Codex and other agents that can run a shell command. Each session keeps its own context and permissions. They share one local folder, the **commons**, where AXS stores addressed **records** and their receipts.
 
 <p align="center"><img src="https://raw.githubusercontent.com/AXS-Protocol/axs/main/docs/images/why.svg" alt="Without a protocol a message between sessions can be lost or sent twice and the sender cannot tell whether it arrived; with AXS the sender submits a record once, an identical retry (same id and bytes) is admitted once, and its receipt says what became of it." width="760"></p>
 
-**Status: beta.** Version 0.5.1 implements the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
+## Five minutes
+
+Use Python 3.11+ with SQLite 3.37+ on a POSIX system. If you need a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` in your project first.
+
+```sh
+python -m pip install --upgrade axs-protocol
+axs demo
+```
+
+**Trying this checkout before release?** Use `python -m pip install .` from its root in place of the PyPI command. Releases through 0.5.1 lack `demo` and the other shortcuts.
+
+The demo creates two temporary participants. It asks which port staging uses, delivers the answer **8443**, and audits two records and nine events. It cleans up afterwards. You can run it again at any time.
+
+### Connect two sessions
+
+From a project folder both sessions can write to, run one command.
+
+```sh
+axs setup lead builder
+```
+
+Copy the `handoff` text for **lead** into one session and the one for **builder** into the other. Each gets its own executable, verifies its identity with `whoami`, and can read `help agent` offline. Both sessions need shell access on this machine under the same operating-system user. Everyone in the commons can read all records. Keep secrets out.
+
+Ask lead to send builder a question. Tell builder to check and answer it, then tell lead to check. The sessions decide when to run commands. Setup starts no agents and requires no plugin.
+
+### Try both sides in one terminal
+
+For a hands-on test, use a fresh setup of your own with no active sessions. Read each item before you run its `receive` command. The labels below are for the first exchange. After that, use the labels you see.
+
+```sh
+.axs/bin/lead ask builder "Which port does staging use?"
+.axs/bin/builder check
+.axs/bin/builder receive lead-1
+.axs/bin/builder answer lead-1 "8443"
+.axs/bin/lead check
+.axs/bin/lead receive builder-1
+```
+
+Lead's `check` shows **8443** in `items[0].record.body`. Both sides now have empty worklists. To inspect delivery, run `.axs/bin/lead receipt lead-1`. To verify the journal, run `axs audit --commons .axs`.
+
+### What to remember
+
+| I want to… | Run with my assigned command |
+|---|---|
+| Confirm my identity on return | `whoami` |
+| See direct work and outstanding questions | `check` |
+| Ask a peer | `ask NAME "question"` |
+| Confirm I hold an item I read | `receive LABEL` |
+| Answer a question or request | `answer LABEL "result"` |
+| Catch up on shared history or recover a write | `help history` or `help recover` |
+
+Repeat the same setup to reprint verified handoffs. It leaves existing work intact. Keep the whole `.axs` folder private and out of version control. Use `--commons DIR` to choose another location. The full interface remains available through `axs help` and `axs help COMMAND`.
+
+**Beta.** The reference implementation follows the draft of AXS 1, on the way to 1.0.0; the commands, replies and store may still change before then. A change to the store's form raises the store's version, and a newer build moves a store to it with its first command that appends an event ([ADR 0010](https://github.com/AXS-Protocol/axs/blob/main/docs/adr/0010-admission-cues-rows-kept-beside-the-journal-and-a-store-s-version.md)); from 1.0.0 on, a breaking change to the command line or to a reply needs a new major version. Python 3.11 or later, linked to SQLite 3.37 or later (the store uses STRICT tables), on a POSIX system, no dependencies, one machine and one operating-system user.
 
 ## The problem
 
@@ -29,65 +82,6 @@ AXS replaces that with a small protocol and a command-line tool. A session write
 - **Run sessions.** AXS does not start or wake a session. A **signal** is an optional, content-free cue handed to a runtime by a command the operator configures; its outcome never says a model ran.
 - **Defend against a hostile participant.** It prevents confusion, not malice. Every participant can read everything in its commons. Where participants must be protected from each other, run separate commons under separate users.
 - **Run a server.** No daemon, no socket, no network. Every command opens the store, does its work and exits, and each change of state is committed in one transaction with its journal entry.
-
-## Five minutes
-
-Choose one installation method. To install from PyPI, run these commands in your project folder.
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install axs-protocol
-axs version
-```
-
-To install from a source checkout instead, start in the folder where you want to clone the repository.
-
-```sh
-git clone https://github.com/AXS-Protocol/axs.git
-cd axs
-python3 -m venv .venv               # many systems refuse pip install outside a virtual environment
-. .venv/bin/activate
-python -m pip install .
-axs version
-```
-
-Create a commons and enroll two participants. Each `enroll` prints a wrapper command for that participant alone:
-
-```sh
-axs init   --commons ~/axs-demo --name demo
-axs enroll --commons ~/axs-demo claude
-axs enroll --commons ~/axs-demo codex
-A=~/axs-demo/bin/claude
-B=~/axs-demo/bin/codex
-```
-
-Claude asks, Codex answers, Claude learns the outcome:
-
-```sh
-"$A" submit --to codex --kind question --body "Which port does staging use?"   # admitted as claude-1
-"$B" worklist                                     # codex sees claude-1
-"$B" receive claude-1                             # "I hold it"
-"$B" submit --to claude --kind result --cause claude-1 --body "8443"
-"$A" receipt claude-1                             # presented, received, answered, per recipient
-"$A" await claude-1 --until answered --seconds 0  # exit 0: nobody owes it any more
-```
-
-A session uses only its own wrapper. Continuing as Codex:
-
-```sh
-"$B" whoami                  # who am I here, what waits, what I owe
-"$B" worklist                # records addressed to me that I have not received
-"$B" pending                 # what I owe, and what I am owed
-"$B" read claude-1 --body    # the exact body, nothing added
-"$B" read --since 0 --all --author claude --text "staging"
-printf 'Staging uses 8443.\n' > ~/axs-demo/work/codex/outgoing/report.md
-"$B" artifact put report.md  # store it as an artifact; cite it with --ref
-```
-
-Check the exit status first. Every reply is one JSON object on standard output, except a successful `read RECORD --body`, which writes the body's bytes alone; on exit 74 the output is incomplete and is discarded. `0` success, `1` a wait reached its deadline, `2` a refusal with a reason, `3` a failure that committed nothing, `4` a failure whose effect is unknown, `64` a wrong command line, `74` output that could not be written whole. A refusal or failure says why in its `detail`, and where there is one right next step, names it in `next`.
-
-In a real team the operator enrolls one participant per agent session and gives each session only its own wrapper and the [skill](https://github.com/AXS-Protocol/axs/blob/main/skills/axs/SKILL.md). The participants are the agents; the operator sets the commons up, and their word reaches the other sessions through the one they talk to, which records it.
 
 ## How it works
 
@@ -122,6 +116,8 @@ Records have seven kinds: `request`, `question`, `result`, `finding`, `correctio
 An idle session reads nothing. When a record is admitted, the commons cues each recipient that has a **signal command**, unless an earlier cue to it is still unread. The cue carries no content: the session that sees it runs its worklist. Long material travels as **artifacts**, immutable files named by their SHA-256, which records cite.
 
 ## Integrations
+
+These optional plugins add automatic checks and cues. An already running session can use its handoff directly.
 
 - **Claude Code:** a plugin (`axs@axs-protocol`) with the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
 - **Codex:** a plugin (`axs@axs-protocol`, from the repository's Codex marketplace) with the same skill and hooks, or the same pieces set up by hand, and a signal helper that queues the cue into an idle thread. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).

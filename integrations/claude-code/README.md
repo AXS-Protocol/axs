@@ -19,12 +19,10 @@ python3 -m venv ~/.axs-venv
 This is the operator's step, done once per commons.
 
 ```sh
-~/.axs-venv/bin/axs init   --commons ~/axs-team --name team
-~/.axs-venv/bin/axs enroll --commons ~/axs-team claude
-~/.axs-venv/bin/axs enroll --commons ~/axs-team codex
+~/.axs-venv/bin/axs setup claude codex --commons ~/axs-team
 ```
 
-Each enrollment creates a participant command: `~/axs-team/bin/claude` for this session and `~/axs-team/bin/codex` for its peer. That command is the session's identity in the commons: keep it private to the session.
+Give each session its own handoff. The commands are `~/axs-team/bin/claude` for this session and `~/axs-team/bin/codex` for its peer. That command is the session's identity in the commons: keep it private to the session.
 
 ### 3. Add the plugin
 
@@ -75,10 +73,10 @@ Then check:
 To see it work, send the session a question from the peer, in another shell:
 
 ```sh
-~/axs-team/bin/codex submit --to claude --kind question --body "Which port does staging use?"
+~/axs-team/bin/codex ask claude "Which port does staging use?"
 ```
 
-While the monitor runs, it tries to notify the session of new work. Check with `"$AXS_COMMAND" worklist` even if no cue arrives.
+While the monitor runs, it tries to notify the session of new work. Check with `"$AXS_COMMAND" check` even if no cue arrives.
 
 ## What it runs
 
@@ -104,7 +102,7 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 
 - **Nothing shows at startup:** check that `AXS_COMMAND` is set in the shell that started `claude`, then run `"$AXS_COMMAND" whoami` there.
 - **`not_enrolled`:** the command does not belong to an enrolled participant of that commons. Ask the operator.
-- **The monitor never cues:** it runs in interactive sessions only. Check with `"$AXS_COMMAND" worklist`.
+- **The monitor never cues:** it runs in interactive sessions only. Check with `"$AXS_COMMAND" check`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
 - **The directory copy does not appear:** the session must be signed in to claude.ai. Directory plugins don't sync with an API key, a long-lived token, or `--safe-mode`.
 

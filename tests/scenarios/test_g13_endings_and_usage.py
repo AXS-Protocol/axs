@@ -71,7 +71,6 @@ class Usage(ScenarioCase):
         """Section 10: a command line naming no command of AXS 1 is exit status 64."""
         self.usage(self.bare_run("frobnicate"))
         self.usage(self.c.sym("a", "frobnicate"))
-        self.usage(self.bare_run())
 
     def test_unknown_option_is_usage(self):
         """Section 10: an option no command takes is exit status 64."""

@@ -53,14 +53,16 @@ class JournalBoundaries(unittest.TestCase):
         present = commons._present
         heads: list[tuple[int, str]] = []
 
-        def compete(ctx: commons.Context, opened: store.Store, name: str, limit: int) -> JsonObject:
+        def compete(
+            ctx: commons.Context, opened: store.Store, name: str, limit: int, bound: int | None
+        ) -> JsonObject:
             status, reply, _ = run_axs(["worklist", "--enrollment", c.enrollment("bob")])
             self.assertEqual(status, 0, reply)
             self.assertEqual([i["record"]["id"] for i in reply["items"]], [rid])
             if receive:
                 c.ok_as("bob", "receive", rid)
             heads.append(c.head())
-            return present(ctx, opened, name, limit)
+            return present(ctx, opened, name, limit, bound)
 
         with patch.object(commons, "_present", compete):
             reply = c.ok_as("bob", "worklist")

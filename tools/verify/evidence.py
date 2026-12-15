@@ -20,6 +20,11 @@ from tools.verify.judge import EXITS, OUTPUT_LOST, ROOT, Axs, Ledger, asks_body,
 COMMANDS = frozenset(
     {
         "init",
+        "setup",
+        "demo",
+        "check",
+        "ask",
+        "answer",
         "enroll",
         "whoami",
         "submit",
@@ -59,7 +64,7 @@ READS = frozenset(
 )
 # Section 9: discard removes only a draft file; it appends no
 # event, like the reads.
-APPENDS_NOTHING = READS | {"artifact get", "discard"}
+APPENDS_NOTHING = READS | {"artifact get", "discard", "demo"}
 # AXS-1 sections 4.1 and 12:
 # a body is at most 65,536 bytes of UTF-8; a worklist or read page holds at most 262,144
 # bytes of bodies, counted in UTF-8 and not in their JSON encoding, and at least one record.
@@ -110,7 +115,10 @@ class Call:
             return "help"
         if self.full[0] == "artifact" and len(self.full) > 1:
             return f"artifact {self.full[1]}"
-        return self.full[0]
+        # These shortcuts have the same admissions and presentation events as their long forms.
+        return {"ask": "submit", "answer": "submit", "check": "worklist"}.get(
+            self.full[0], self.full[0]
+        )
 
     @property
     def code(self) -> str | None:
@@ -138,6 +146,14 @@ class Call:
         return None
 
     def option(self, name: str) -> str | None:
+        if self.full and self.full[0] in {"ask", "answer"}:
+            args = positional(self.full[1:])
+            if name == "--kind":
+                return "question" if self.full[0] == "ask" else "result"
+            if name == "--to" and self.full[0] == "ask" and args:
+                return args[0]
+            if name == "--body" and len(args) > 1:
+                return args[1]
         found = option_values(self.full, name)
         return found[0] if found else None
 
@@ -167,7 +183,9 @@ def option_values(full: list[str], name: str) -> list[str]:
 def axs_part(argv: list[str]) -> list[str]:
     """The arguments from the axs command on, whatever program or wrapper ran it."""
     for index, arg in enumerate(argv):
-        if arg in COMMANDS or arg == "--help":
+        if arg == "--version":
+            return ["version", *argv[index + 1 :]]
+        if arg in COMMANDS or arg in ("-h", "--help"):
             return argv[index:]
     return []
 
@@ -179,7 +197,7 @@ def asks_help(full: list[str]) -> bool:
     flags = [
         i
         for i, t in enumerate(full)
-        if t == "--help" and (i == 0 or full[i - 1] != "--body" or not valued)
+        if t in ("-h", "--help") and (i == 0 or full[i - 1] != "--body" or not valued)
     ]
     return bool(full) and (full[0] == "help" or bool(flags))
 
@@ -477,6 +495,8 @@ def label_ids(calls: list[Call]) -> dict[str, str]:
 
 def cited(call: Call) -> list[str]:
     """The causes a submit names, as given (ids or labels)."""
+    if call.full[:1] == ["answer"]:
+        return positional(call.full[1:])[:1]
     return option_values(call.full, "--cause")
 
 
@@ -925,7 +945,6 @@ Bounds = dict[str, tuple[int, int]]
 
 def types_of(call: Call) -> Bounds | None:
     """events_of by event type (section 9), or None when a call's events are not bounded."""
-    obj = call.obj or {}
     command = call.command or ""
     uncertain = call.exit in (4, OUTPUT_LOST) or call.killed or call.inherited
     out: Bounds | None = {}
@@ -934,17 +953,18 @@ def types_of(call: Call) -> Bounds | None:
     elif (call.exit in (2, 3, 64) and not call.killed) or command in APPENDS_NOTHING:
         out = {}
     elif command in ("submit", "resubmit"):
-        if uncertain:
-            most = addressed(call)
-            out = {"record.admitted": (0, 1)} | signal_bounds(0, most)
-        elif call.exit == 0 and not obj.get("duplicate"):
-            low, high = admission_signals(call)
-            out = {"record.admitted": (1, 1)} | signal_bounds(low // 2, high // 2)
+        out = admission_types(call, uncertain=uncertain)
     elif command == "signal":
         if uncertain:
             out = signal_bounds(0, 1)
         elif call.exit == 0:
             out = signal_bounds(1, 1)
+    elif command == "setup":
+        low, high = events_of(call)
+        out = {
+            "commons.created": (int(low > 0), int(high > 0)),
+            "participant.enrolled": (max(low - 1, 0), max(high - 1, 0)),
+        }
     elif command in WRITES:
         if uncertain:
             out = {WRITES[command]: (0, 1)}
@@ -953,6 +973,15 @@ def types_of(call: Call) -> Bounds | None:
     else:
         out = None
     return out
+
+
+def admission_types(call: Call, *, uncertain: bool) -> Bounds:
+    if uncertain:
+        return {"record.admitted": (0, 1)} | signal_bounds(0, addressed(call))
+    if call.exit == 0 and not (call.obj or {}).get("duplicate"):
+        low, high = admission_signals(call)
+        return {"record.admitted": (1, 1)} | signal_bounds(low // 2, high // 2)
+    return {}
 
 
 def signal_bounds(low: int, high: int) -> Bounds:
@@ -1146,10 +1175,11 @@ def refusal_count(before: Call, after: Call, between: list[Call], lines: Lines) 
             for c in between
             if c.participant == who and c.exit == 2 and c.command and c.code != "not_enrolled"
         ]
-        keys |= {(str(c.command), str(c.code)) for c in mine if c.code}
+        recorded = [("check" if c.full[:1] == ["check"] else str(c.command), c) for c in mine]
+        keys |= {(command, str(c.code)) for command, c in recorded if c.code}
         for cmd, code in sorted(keys):
             grew = int(new.get(cmd, {}).get(code, 0)) - int(old.get(cmd, {}).get(code, 0))
-            matching = [c for c in mine if c.command == cmd and c.code == code]
+            matching = [c for command, c in recorded if command == cmd and c.code == code]
             # Section 9: keeping a refusal is best effort; one that says so is not required.
             lo = sum(
                 1 for c in matching if inside_of(c, before, after) and NOT_NOTED not in c.stderr
@@ -1261,6 +1291,8 @@ def named_recipients(call: Call) -> list[str]:
     """The recipients a submit names, as given; @all stays @all and may name anyone. A resubmit
     takes its draft's recipients, not --to (section 6.1), so it may name anyone
     too."""
+    if call.full[:1] == ["answer"]:
+        return list((call.obj or {}).get("recipients", ["@all"]))
     if call.command == "resubmit":
         return ["@all"]
     return [n for n in (call.option("--to") or "").split(",") if n]
@@ -1274,7 +1306,7 @@ def positional(args: list[str]) -> list[str]:
         if skip:
             skip = False
         elif arg.startswith("--"):
-            skip = "=" not in arg
+            skip = "=" not in arg and arg != "--body-stdin"
         else:
             out.append(arg)
     return out
@@ -1484,6 +1516,11 @@ def events_of(call: Call) -> tuple[int, int]:
         events = (0, 2)
     elif call.exit in (2, 3, 64) and not call.killed:  # refusal, failure, usage: no commit
         events = (0, 0)
+    elif call.command == "setup":
+        if call.exit or call.inherited:
+            return 0, 1 + len(positional(call.full[1:]))
+        total = 1 + len(obj.get("participants", [])) if obj.get("created") else 0
+        return total, total
     elif call.exit in (4, OUTPUT_LOST) or call.killed or call.inherited:  # 74: work done
         reads = call.command in APPENDS_NOTHING
         events = (0, 0) if reads else (0, 2 if call.command == "signal" else 1)

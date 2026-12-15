@@ -1,0 +1,205 @@
+"""Operator shortcuts over the normal commons operations."""
+
+from __future__ import annotations
+
+import os
+import shlex
+import stat
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+from axs import commons, enrollment, rules, store
+from axs import vocabulary as v
+from axs.canonical import CanonicalError, JsonObject, JsonValue, parse
+from axs.outcome import COMMITTED_NO, FailureError, Progress, Refusal, RefusalError, Success
+
+
+def _binding(root: Path, team: str, name: str, opened: store.Store) -> bool:
+    path = root / enrollment.ENROLLMENTS / f"{name}.json"
+    if not stat.S_ISREG(path.lstat().st_mode):
+        return False
+    claim = enrollment.read_claim(str(path))
+    if (
+        claim is None
+        or claim.name != name
+        or rules.check_enrollment(claim, opened.enrollment_facts(name))
+    ):
+        return False
+    expected = enrollment.wrapper_bytes(name, team, str(path))
+    with enrollment.folder(str(root), enrollment.BIN) as directory:
+        fd = enrollment.open_regular(directory, name)
+        if fd is None:
+            return False
+        try:
+            return (
+                bool(os.fstat(fd).st_mode & stat.S_IXUSR)
+                and enrollment.read_at_most(fd, len(expected) + 1) == expected
+            )
+        finally:
+            os.close(fd)
+
+
+def _identity(folder: str) -> JsonValue:
+    with enrollment.folder(folder) as directory:
+        if os.fstat(directory).st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+            return None
+        ignored = enrollment.open_regular(directory, ".gitignore")
+        if ignored is None:
+            return None
+        try:
+            if enrollment.read_at_most(ignored, 3) != b"*\n":
+                return None
+        finally:
+            os.close(ignored)
+        fd = enrollment.open_regular(directory, enrollment.COMMONS_FILE)
+        if fd is None:
+            return None
+        try:
+            return parse(enrollment.read_at_most(fd, enrollment.ENROLLMENT_MAX_BYTES))
+        finally:
+            os.close(fd)
+
+
+def _existing(ctx: commons.Context, team: str, names: tuple[str, ...]) -> str | None:
+    """Verify what the operator would hand out, without invoking a local program."""
+    root = Path(ctx.folder)
+    try:
+        for folder in (root, root / enrollment.ENROLLMENTS, root / enrollment.BIN):
+            if not stat.S_ISDIR(folder.lstat().st_mode):
+                return None
+        if not stat.S_ISREG((root / store.DATABASE).lstat().st_mode):
+            return None
+        identity = _identity(ctx.folder)
+        with (
+            closing(store.Store.open(ctx.folder, ctx.progress, writable=False)) as opened,
+            opened.reading(),
+        ):
+            commons_id, actual = opened.commons_identity()
+            if (
+                not isinstance(identity, dict)
+                or identity.get("axs") != v.PROTOCOL
+                or identity.get("id") != commons_id
+                or identity.get("name") != team
+                or actual != team
+            ):
+                return None
+            if {row.name for row in opened.participants()} == set(names) and all(
+                _binding(root, team, name, opened) for name in names
+            ):
+                return commons_id
+    except (OSError, CanonicalError):
+        return None
+    return None
+
+
+def _invitation(folder: str, team: str, commons_id: str, name: str) -> JsonObject:
+    wrapper = os.path.join(folder, enrollment.BIN, name)
+    return {
+        "name": name,
+        "command": wrapper,
+        "handoff": (
+            f"You are {name} in AXS commons {team} ({commons_id}). "
+            f"Use only {shlex.quote(wrapper)} for AXS. "
+            "Run its whoami command. Stop if the participant or commons ID differs. "
+            "Then run help agent and follow it to check for work."
+        ),
+    }
+
+
+def setup(ctx: commons.Context, team: str, names: tuple[str, ...]) -> Success | Refusal:
+    """Publish the whole team once or reprint the same verified invitations."""
+    seen: set[str] = set()
+    for name in names:
+        if problem := rules.decide_enroll(name, name in seen):
+            return problem
+        seen.add(name)
+    try:
+        result = commons.init(ctx.folder, team, progress=ctx.progress, participants=names)
+    except FailureError as error:
+        if ctx.progress.publication is not None:
+            raise
+        # An uncertain SQLite commit inside staging cannot affect the requested folder.
+        raise FailureError(error.failure.code, COMMITTED_NO, error.failure.detail) from error
+    if isinstance(result, Refusal):
+        if result.code != v.COMMONS_EXISTS:
+            return result
+        existing = _existing(ctx, team, names)
+        if existing is None:
+            return Refusal(
+                v.COMMONS_EXISTS,
+                f"Cannot verify the team and its commands in {ctx.folder}. "
+                "Check the folder, names and installation or choose a fresh --commons DIR.",
+            )
+        commons_id = existing
+    else:
+        identity = result.reply["commons"]
+        assert isinstance(identity, dict) and isinstance(identity["id"], str)
+        commons_id = identity["id"]
+    return Success(
+        {
+            "commons": {"id": commons_id, "name": team},
+            "folder": ctx.folder,
+            "created": isinstance(result, Success),
+            "participants": [_invitation(ctx.folder, team, commons_id, name) for name in names],
+            "next": (
+                "Give each session only its own handoff. Everyone here can read all records. "
+                "No sessions were started."
+            ),
+        }
+    )
+
+
+def _ok(result: Success | Refusal) -> JsonObject:
+    if isinstance(result, Refusal):
+        raise RefusalError(result.code, result.detail)
+    return result.reply
+
+
+def _local(folder: str, name: str) -> commons.Context:
+    path = os.path.join(folder, enrollment.ENROLLMENTS, f"{name}.json")
+    return commons.Context(folder, Progress(), commons.Caller(enrollment.read_claim(path), None))
+
+
+def _read_one(folder: str, name: str) -> tuple[str, JsonValue]:
+    items = _ok(commons.check(_local(folder, name), None))["items"]
+    assert isinstance(items, list) and len(items) == 1
+    item = items[0]
+    assert isinstance(item, dict) and isinstance(item["label"], str)
+    record = item["record"]
+    assert isinstance(record, dict)
+    _ok(commons.receive(_local(folder, name), (item["label"],)))
+    return item["label"], record["body"]
+
+
+def demo() -> Success:
+    """Run a disposable exchange. No recovery step should refer to a temporary draft."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="axs-demo-") as folder:
+            _ok(setup(commons.Context(folder, Progress()), "demo", ("lead", "builder")))
+            request = commons.SubmitRequest(
+                "builder", v.KIND_QUESTION, "Which port does staging use?"
+            )
+            _ok(commons.submit(_local(folder, "lead"), request))
+            label, question = _read_one(folder, "builder")
+            _ok(commons.answer(_local(folder, "builder"), label, "8443", None, None))
+            _, answer = _read_one(folder, "lead")
+            audit = _ok(
+                commons.audit_commons(commons.Context(folder, Progress()), check_artifacts=False)
+            )
+    except FailureError as error:
+        raise FailureError(
+            error.failure.code, COMMITTED_NO, "Temporary demo failed. Run axs demo again."
+        ) from error
+    return Success(
+        {
+            "demo": "Two temporary participants on this machine. No agent sessions started.",
+            v.KIND_QUESTION: question,
+            "answer": answer,
+            "received_by": "lead",
+            "audit": audit["audit"],
+            "records": audit["records"],
+            "events": audit["events"],
+            "next": "axs setup lead builder",
+        }
+    )

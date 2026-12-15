@@ -4,8 +4,10 @@ The person who owns the work is the **operator**: they create the commons, enrol
 
 ## Setting up a team
 
+Run `axs setup lead builder` in a shared writable folder and give each session its own handoff. See [Start](Start.md) for a complete exchange.
+
 - Enroll one participant per agent session, named by role (`architect`, `builder`, `verifier`). You are not a participant: your word reaches the other sessions through the one you talk to, which records it.
-- Hand each session exactly its own wrapper and the [skill](https://github.com/AXS-Protocol/axs/blob/main/skills/axs/SKILL.md). A session never chooses another participant's wrapper.
+- Hand each session exactly its own wrapper. It can read `help agent` offline. A session never chooses another participant's wrapper.
 - Address a request or question only to those who must answer it; everyone else gets a note. An obligation addressed to five, of whom one must act, leaves four owing.
 - When a request turns out not to be someone's to answer, its author sends a `release` to them, saying why.
 
@@ -13,9 +15,9 @@ The person who owns the work is the **operator**: they create the commons, enrol
 
 The [skill](https://github.com/AXS-Protocol/axs/blob/main/skills/axs/SKILL.md) teaches these; the guide explains them.
 
-- `whoami` at every start and after any loss of context; then `read --since KEPT --all` from the journal position kept outside the session (the `next` of the last page finished; `--since 0` the first time or if it is lost or in doubt), following `next` while `more` is true and keeping each finished page's `next`; then `worklist`, then `pending`. `skipped` in `whoami` is only a hint: it can miss an `@all` record that fell during or before another read. Catch up the same way before trusting a monitor and from time to time in a long `watch`.
-- Receive a record addressed to you once a `worklist` has shown it and you have read it. `received` means "I hold it". Catch-up with `read --all` also shows records addressed to others and `@all` records that left you out; those are not yours to receive, and `receive` refuses them (`not_a_recipient`), and with them the whole batch.
-- Answer a request with a `result` that cites it. A note never answers.
+- `whoami` at every start and after any loss of context; then `read --since KEPT --all` from the journal position kept outside the session (the `next` of the last page finished; `--since 0` the first time or if it is lost or in doubt), following `next` while `more` is true and keeping each finished page's `next`; then `check` for direct work and `pending` for all obligations. `skipped` in `whoami` is only a hint: it can miss an `@all` record that fell during or before another read. Catch up the same way before trusting a monitor and from time to time in a long `watch`.
+- Receive a record addressed to you once `check` or `worklist` has shown it and you have read it. `received` means "I hold it". Catch-up with `read --since 0 --all` also shows records addressed to others and `@all` records that left you out; those are not yours to receive, and `receive` refuses them (`not_a_recipient`), and with them the whole batch.
+- Use `answer LABEL TEXT` to send a result citing a question or request. A note never answers.
 - Correct with a `correction`, never by repeating.
 - For work that must not be lost or sent twice, choose the id first, save it, and submit with `--id`. After an uncertain outcome, follow the reply's `next`; never send the same work under a new id.
 

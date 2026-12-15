@@ -351,6 +351,14 @@ def write_enrollment(commons: str, name: str, document: JsonObject) -> str:
 
 def write_wrapper(commons: str, name: str, commons_name: str, enrollment: str) -> str:
     """Write ``bin/<name>``, a shell script running axs with this enrollment; return its path."""
+    data = wrapper_bytes(name, commons_name, enrollment)
+    with folder(commons, BIN) as fd:
+        write_durably(fd, name, data, WRAPPER_MODE)
+    return os.path.join(commons, BIN, name)
+
+
+def wrapper_bytes(name: str, commons_name: str, enrollment: str) -> bytes:
+    """The exact binding that setup can compare without executing an existing file."""
     package_root = str(Path(__file__).resolve().parent.parent)
     text = _WRAPPER.format(
         name=name,
@@ -359,9 +367,7 @@ def write_wrapper(commons: str, name: str, commons_name: str, enrollment: str) -
         python=shlex.quote(sys.executable),
         package_root=shlex.quote(package_root),
     )
-    with folder(commons, BIN) as fd:
-        write_durably(fd, name, text.encode("utf-8"), WRAPPER_MODE)
-    return os.path.join(commons, BIN, name)
+    return text.encode("utf-8")
 
 
 def own_folder(commons: str, name: str, part: str) -> str:

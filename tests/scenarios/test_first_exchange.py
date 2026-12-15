@@ -1,0 +1,165 @@
+"""Sections 6 and 10 and Appendix A, from a blank terminal to a received answer."""
+
+from __future__ import annotations
+
+import shlex
+
+from .harness import ScenarioCase, axs, new_id, run
+
+
+class FirstExchange(ScenarioCase):
+    def call(self, *args, env=None):
+        return run(axs(*args), cwd=self.root, env=env)
+
+    def test_discover_without_a_commons(self):
+        home = self.ok(self.call())
+        for option in ("-h", "--help", "help"):
+            self.assertEqual(home, self.ok(self.call(option)))
+        self.assertIn("axs demo", str(home))
+        self.assertIn("axs setup lead builder", str(home))
+        self.assertEqual(self.ok(self.call("--version")), self.ok(self.call("version")))
+        self.assertIn("question", str(self.ok(self.call("submit", "-h"))))
+        self.assertIn("answered", str(self.ok(self.call("help", "await"))))
+        for topic in ("agent", "history", "recover"):
+            self.assertIn("help", self.ok(self.call("help", topic)))
+        self.usage(self.call("help", "unknown"))
+        self.assertIn("--commons", self.usage(self.call("status"))["usage"])
+        self.assertIn("--since 0", self.usage(self.call("read", "--all"))["usage"])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_demo_is_isolated_and_repeatable(self):
+        c = self.commons("a", "b", folder=".axs")
+        before = c.head()
+        for _ in range(2):
+            demo = self.ok(
+                self.call("demo", env={"AXS_ENROLLMENT": c.enrollment("a"), "AXS_SESSION": "!"})
+            )
+            self.assertEqual(demo["answer"], "8443")
+            self.assertEqual((demo["audit"], demo["records"], demo["events"]), ("pass", 2, 9))
+        self.assertEqual(before, c.head())
+        self.assertEqual(list(self.root.iterdir()), [c.dir])
+
+    def test_default_setup_and_exchange_through_wrappers(self):
+        c = self.bare(".axs")
+        start = self.ok(self.call("setup", "lead", "builder"))
+        c.initialised = True
+        self.assertTrue(start["created"])
+        self.assertEqual(start["commons"]["name"], "team")
+        self.assertEqual((c.dir / ".gitignore").read_text().strip(), "*")
+        for person in start["participants"]:
+            name = person["name"]
+            self.assertEqual(person["command"], str(c.wrapper(name)))
+            self.assertIn("whoami", person["handoff"])
+            self.assertIn("help agent", person["handoff"])
+            self.assertIn(start["commons"]["id"], person["handoff"])
+            self.assertNotIn(c.enrollment_content(name)["key"], str(start))
+            self.assertEqual(
+                self.ok(c.sym(name, "whoami", via="wrapper"))["commons"], start["commons"]
+            )
+
+        def use(name, *args):
+            return self.ok(c.sym(name, *args, via="wrapper"))
+
+        question = use("lead", "ask", "builder", "Port?")["record"]
+        self.assertEqual(use("lead", "check")["waiting"][0]["waiting_on"], ["builder"])
+        first = use("builder", "check")
+        self.assertEqual(first["items"][0]["record"]["body"], "Port?")
+        self.assertEqual(first["position"], c.head()[0])
+        self.assertFalse(first["history_checked"])
+        self.assertEqual(first, use("builder", "check"))
+        use("builder", "receive", question["label"])
+        self.assertEqual(use("builder", "check")["owed_by_me"], 1)
+        result = use("builder", "answer", question["label"], "8443")["record"]
+        view = use("lead", "check")
+        self.assertEqual(view["owed_to_me"], 0)
+        record = view["items"][0]["record"]
+        self.assertEqual(record["body"], "8443")
+        self.assertEqual(record["causes"], [question["id"]])
+        use("lead", "receive", result["label"])
+        self.assertEqual(use("lead", "check")["items"], [])
+        self.assertEqual(self.ok(c.audit())["events"], 9)
+
+    def test_setup_validates_before_creating_and_reuses_only_verified_bindings(self):
+        c = self.bare("one ' two")
+        self.usage(c.op("setup", "alice"))
+        self.refusal(c.op("setup", "alice", "operator"), "invalid_argument")
+        self.refusal(c.op("setup", "alice", "alice"), "name_taken")
+        self.assertEqual(list(self.root.iterdir()), [])
+        args = ("setup", "alice", "bob", "--name", "demo")
+        start = self.ok(c.op(*args))
+        c.initialised = True
+        self.assertIn(shlex.quote(str(c.wrapper("alice"))), start["participants"][0]["handoff"])
+        before = c.head()
+        self.assertEqual(before[0], 3)
+        self.assertEqual(self.ok(c.op(*args)), {**start, "created": False})
+        self.assertIsNone(c.status()["participants"]["alice"]["last_read_ms"])
+        for names in (("alice", "bob"), ("alice", "c", "--name", "demo")):
+            self.refusal(c.op("setup", *names), "commons_exists")
+        c.wrapper("alice").write_text("#!/bin/sh\nexit 0\n")
+        self.refusal(c.op(*args), "commons_exists")
+        self.assertEqual(before, c.head())
+
+    def test_setup_rejects_unrelated_directories_links_and_missing_keys(self):
+        c = self.bare(".axs")
+        c.dir.mkdir()
+        marker = c.dir / "unrelated"
+        marker.write_text("leave this alone")
+        args = ("setup", "lead", "builder")
+        self.refusal(self.call(*args), "commons_exists")
+        self.assertEqual(marker.read_text(), "leave this alone")
+        marker.unlink()
+        self.ok(self.call(*args))
+        c.initialised = True
+        before = c.head()
+        link = self.root / "link"
+        link.symlink_to(c.dir)
+        self.refusal(self.call(*args, "--commons", link), "commons_exists")
+        ignored = c.dir / ".gitignore"
+        ignored.write_text("*.sqlite")
+        self.refusal(self.call(*args), "commons_exists")
+        ignored.write_text("*\n")
+        c.enrollment("builder").unlink()
+        self.refusal(self.call(*args), "commons_exists")
+        self.assertFalse(c.enrollment("builder").exists())
+        self.assertEqual(before, c.head())
+
+    def test_short_forms_keep_identity_and_do_not_acknowledge(self):
+        c = self.commons("a", "b", "c")
+        key = new_id()
+        ask = self.ok(c.sym("a", "ask", "b", "--body-stdin", "--id", key, stdin=b"-hi\n"))
+        self.assertEqual(ask["record"]["id"], key)
+        self.assertTrue(
+            self.ok(c.sym("a", "ask", "b", "--body-stdin", "--id", key, stdin=b"-hi\n"))[
+                "duplicate"
+            ]
+        )
+        self.refuse(c, "id_conflict", "a", "ask", "b", "different", "--id", key)
+        self.refuse(c, "unknown_record", "b", "answer", "a-99", "no")
+        self.refuse(c, "nothing_to_answer", "c", "answer", key, "no")
+        for to in ("@all", "b,c"):
+            self.usage(c.sym("a", "ask", to, "no"))
+        reply = new_id()
+        self.ok(c.sym("b", "answer", key, "yes", "--id", reply))
+        self.assertTrue(
+            self.ok(c.submit("b", "a", "result", "yes", causes=["a-1"], id=reply))["duplicate"]
+        )
+        self.refuse(c, "not_presented", "b", "receive", "a-1")
+        self.assertEqual(c.whoami("b")["worklist"], 1)
+
+    def test_check_keeps_received_obligations_visible_and_limits_presentations(self):
+        c = self.commons("a", "b", "c")
+        for _ in range(3):
+            c.admit("a", "b", "request")
+        view = self.ok(c.sym("b", "check", "--limit", "1"))
+        self.assertEqual((len(view["due"]), view["owed_by_me"], view["remaining"]), (1, 3, 2))
+        self.refuse(c, "not_presented", "b", "receive", "a-2")
+        c.receive("b", "a-1")
+        for _ in range(2):
+            c.admit("a", "c", "correction", causes=["a-1"])
+        due = self.ok(c.sym("b", "check", "--limit", "1"))["due"][0]
+        self.assertEqual(due["label"], "a-1")
+        self.assertTrue(due["more_corrections"])
+        self.assertEqual(due["corrected_by"], ["a-4"])
+        self.assertEqual(c.read_record("b", "a-1")["corrected_by"], ["a-4", "a-5"])
+        self.ok(c.sym("b", "answer", "a-1", "done"))
+        self.assertEqual(self.ok(c.sym("b", "check"))["owed_by_me"], 2)

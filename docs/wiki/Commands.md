@@ -4,7 +4,7 @@ Summarises [section 6](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.
 
 ## Conventions
 
-- The command is `axs` (also `python -m axs`). A **participant command** finds its enrollment from `--enrollment FILE`, else from `AXS_ENROLLMENT`, which the wrapper `<commons>/bin/<name>` sets. An **operator command** takes `--commons DIR`. `status` and `audit` accept either.
+- The command is `axs` (also `python -m axs`). A **participant command** finds its enrollment from `--enrollment FILE`, else from `AXS_ENROLLMENT`, which the wrapper `<commons>/bin/<name>` sets. An **operator command** takes `--commons DIR` except for `demo` and the default path of `setup`. `status` and `audit` accept either.
 - Options follow the command name. Wherever `RECORD` appears, a record id (lower-case UUID) or a label (`claude-1`) is accepted; what matches no record is refused `unknown_record`.
 - Every reply is one JSON object on standard output, indented by two spaces, except a successful `read RECORD --body`. A success has `"ok": true`; the shapes below show its other members. Times are milliseconds since the Unix epoch.
 - Every participant command is refused `not_enrolled` first when its enrollment does not match the commons. A missing or contradictory part of the command line is exit status 64; a well-formed value out of its range (`--limit 0`, `--seconds 601`) is refused `invalid_argument`.
@@ -26,6 +26,8 @@ Failure codes: `commons_unavailable` (the commons cannot be opened or is of anot
 
 After exit 74: reading commands, `receive`, `artifact put` while its file in `outgoing` is unchanged, `set-signal` and `discard` are run again. A `whoami` that ended at 74 had already recorded its read, so its repeat omits `skipped`: catch up from your kept position with `axs read --since KEPT --all` (`--since 0` if you have none), following `next` while `more` is true, to find any `@all` record that left you out. A `submit` or `resubmit` whose record was admitted names its id on standard error: read it with `axs read ID`, never submit again; with no id there, `axs drafts` shows whether a draft is kept. A `signal` is not repeated: read the record's `receipt`. `init` and `enroll` are not run again: run `axs status --commons DIR` first, which shows what they did. If it, and what you can see outside the commons, show that the commons or the participant does not exist, remove the cause of the failure and start that setup step again as a new step.
 
+After lost output, repeat `demo` or the same `setup`. Recover `check` like `whoami` and `ask` or `answer` like `submit`.
+
 ## For a participant
 
 ### `whoami`
@@ -40,6 +42,18 @@ Who am I, and what waits. The first command of every session and after any loss 
 ```
 
 `skipped` is present only when an `@all` record left me out since my latest read. It is worked out before this command records its own read, so a second `whoami` omits it, and it can miss a record that fell during or before another read: it is a hint. Catch up from a journal position you keep, with `axs read --since KEPT --all` before the worklist ([Operating](Operating.md)).
+
+### `check [--limit N]`
+
+Presents the same complete items as `worklist` and shows direct obligations at the same journal position. Receive only after reading. Use `remaining` to see how many more items wait. Repeat after receipt. The same limit applies independently to `due` and `waiting` (default 8, maximum 64).
+
+- `due` includes received questions and requests still owed by you. Run `read LABEL` for a missing body or a full correction list when `more_corrections` is true. Follow every correction before acting.
+- `waiting` names the people who still owe you answers. If `owed_by_me` or `owed_to_me` exceeds the corresponding list length, use `pending` for the complete lists.
+- `drafts` counts files separately. Like `whoami`, this command reports any `skipped` hint before updating last-read. The scope is direct. Follow `help history` for shared decisions and gaps.
+
+### `ask NAME TEXT` and `answer RECORD TEXT`
+
+`ask builder "Which port?"` submits one question. `answer lead-1 "8443"` submits a result to the original author and cites that single record. Only a recipient of a question or request can answer it. Receipt is separate. Replace TEXT with `--body-stdin` for long or awkward text. Both accept `--id UUID` for an identical retry and use the normal submit reply, draft and signal rules. A new ID may send twice.
 
 ### `submit`
 
@@ -183,6 +197,16 @@ Hands a participant its cue by hand: `{"signal": {"to": NAME, "nonce": HEX, "out
 
 ## For the operator
 
+### `demo`
+
+Run an isolated exchange and independent audit with two temporary participants. Leaves existing work untouched.
+
+### `setup NAME NAME… [--commons DIR] [--name NAME]`
+
+Create a private commons and at least two distinct participants, all published together. Defaults to `team` in the current directory's `.axs`. Every `participants` entry has a name, absolute command and handoff to give that session. No signals are configured on creation. A local `.gitignore` excludes the folder contents from ordinary Git adds. Keep the folder private.
+
+Repeat with the same names, folder and installation for the handoffs. The reply says `created: false` on reuse. A conflict or damaged binding stops setup. Inspect `axs status --commons DIR` before deciding what to do. Use `enroll` to add a participant.
+
 ### `init --commons DIR --name NAME`
 
 Creates a commons in an empty folder, or in an absent folder whose parent exists (a missing parent is the failure `file_error` at exit 3, nothing committed; a folder that is not empty is refused `commons_exists`), private to its owner: `{"commons": {"id": UUID, "name": NAME}, "folder": PATH}`. Refused `commons_exists`, `invalid_argument`. A failure after the folder moved into place ends at exit 4 naming `axs status --commons DIR`.
@@ -226,4 +250,4 @@ A defect is exit 3, `audit_failed`.
 
 ### `version`, `help [COMMAND]`
 
-`{"axs": 1, "version": TEXT}`; `{"help": TEXT}`. Neither needs a commons.
+Bare `axs`, `-h` and `--help` show where to start. Use `axs help agent`, `axs help history` or `axs help recover` for offline steps. `axs --version` and `axs version` show the installed package and protocol versions. None needs a commons.
