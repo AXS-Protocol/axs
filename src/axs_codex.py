@@ -1,5 +1,8 @@
-#!/usr/bin/env python3
-"""Launch local Codex with one operator-assigned AXS wrapper."""
+"""Launch local Codex with one operator-assigned AXS wrapper.
+
+Installed as the `axs-codex` console command, outside the `axs` package: it starts the Codex
+client, and the package itself starts processes only through its signal module.
+"""
 
 import asyncio
 import json
@@ -124,9 +127,13 @@ async def main(args):
     return installed
 
 
-if __name__ == "__main__":
+def run():
     try:
-        sys.exit(asyncio.run(main(sys.argv[1:])))
+        return asyncio.run(main(sys.argv[1:]))
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"axs-codex: could not verify AXS. {error}", file=sys.stderr)
-        sys.exit(2)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(run())

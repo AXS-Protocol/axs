@@ -9,9 +9,9 @@ from pathlib import Path
 from .harness import INSTALLED, REPO, Reply, ScenarioCase, base_env
 
 LAUNCHER = (
-    Path(sys.executable).with_name("axs-codex")
+    [Path(sys.executable).with_name("axs-codex")]
     if INSTALLED
-    else REPO / "integrations/codex/axs-codex"
+    else [sys.executable, "-I", "-B", REPO / "src/axs_codex.py"]
 )
 
 
@@ -38,7 +38,7 @@ class Codex(ScenarioCase):
     def launch(self):
         start = time.monotonic()
         result = subprocess.run(
-            [LAUNCHER, self.team.wrapper("builder"), "exec", "two words"],
+            [*LAUNCHER, self.team.wrapper("builder"), "exec", "two words"],
             cwd=self.project,
             env=base_env(
                 {

@@ -6,7 +6,7 @@ Three steps take you from nothing to two agents exchanging a question and an ans
 
 ### 1. Install AXS and create a team
 
-In your project folder, install AXS and create a team of two. If you want a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` first. Keep the project folder and the virtual environment on paths without spaces: the `axs-codex` launcher does not start from a path with a space, and Claude Code's permission rules have been verified only for simple paths.
+In your project folder, install AXS and create a team of two. If you want a virtual environment, run `python3 -m venv .venv` and `. .venv/bin/activate` first. Keep the project folder on a path without spaces: Claude Code's permission rules have been verified only for simple paths.
 
 ```sh
 python -m pip install --upgrade axs-protocol
