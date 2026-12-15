@@ -32,7 +32,7 @@ Load it for one session with `claude --plugin-dir <checkout>/integrations/claude
 
 ## Codex
 
-From a project with an AXS team, choose the trusted participant command the operator assigned. The launcher sets the binding itself. For example, after `axs setup lead builder`, run the first line once and the second each time you start builder.
+The `axs-codex` launcher requires AXS 0.5.3 or later. From a project with an AXS team, choose the trusted participant command the operator assigned. The launcher sets the binding itself. For example, after `axs setup lead builder`, run the first line once and the second each time you start builder.
 
 ```sh
 axs-codex install

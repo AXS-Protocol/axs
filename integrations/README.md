@@ -40,7 +40,7 @@ Choose one method. Start in the project where you want the session to work. Only
 
 **GitHub marketplace, with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
 
-**Claude plugin directory, skill only.** On claude.ai, open Customize → Plugins, find AXS Protocol and choose Add. This [edition](claude-directory/README.md) has no startup check, monitor or stop check, because the directory accepts those only from verified organizations. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
+**Claude plugin directory, skill only.** If AXS Protocol is available for your account on claude.ai, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. This edition has no startup check, monitor or stop check. Paste the handoff into the session and say "Check AXS" when you start or return. Install one edition, not both.
 
 **One session** loads the plugin directly from the checkout.
 
@@ -64,7 +64,7 @@ The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) pass
 
 ## Codex
 
-Use the Codex CLI and Python 3.11+ on the same machine as AXS. Choose either the plugin or the manual hooks. Enabling both can run each check twice.
+Use the Codex CLI and Python 3.11+ on the same machine as AXS. The `axs-codex` launcher requires AXS 0.5.3 or later. Choose either the plugin or the manual hooks. Enabling both can run each check twice.
 
 ### Install once
 

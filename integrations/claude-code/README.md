@@ -41,7 +41,7 @@ claude plugin marketplace add AXS-Protocol/axs
 claude plugin install axs@axs-protocol
 ```
 
-The Claude plugin directory lists a separate edition, [AXS Protocol](../claude-directory/README.md), with the skill alone: the directory accepts hooks, monitors and scripts only from verified organizations. For the startup check, the monitor and the stop check, use this plugin from the marketplace. Install one edition, not both.
+A separate edition for the Claude plugin directory, [AXS Protocol](../claude-directory/README.md), carries the skill alone. The directory accepts hooks, monitors and scripts only from verified organizations. For the startup check, the monitor and the stop check, use this plugin from the marketplace. Install one edition, not both.
 
 ### 4. Start the session
 
