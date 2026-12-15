@@ -167,10 +167,19 @@ class Verdict:
     events: list[str] = field(default_factory=list)
 
 
+def split_options(args: list[str]) -> tuple[list[str], list[str]]:
+    """Only tokens before the first standalone -- can be options."""
+    if "--" not in args:
+        return args, []
+    index = args.index("--")
+    return args[:index], args[index + 1 :]
+
+
 def option_values(full: list[str], name: str) -> list[str]:
     """Every value given to option NAME, as `NAME VALUE` or `NAME=VALUE`: argparse takes both,
     so `submit --to=@all` names everyone. The CLI turns abbreviations
     off (allow_abbrev=False), so no shorter spelling reaches it."""
+    full, _ = split_options(full)
     out: list[str] = []
     for i, arg in enumerate(full):
         if arg == name and i + 1 < len(full):
@@ -193,6 +202,7 @@ def axs_part(argv: list[str]) -> list[str]:
 def asks_help(full: list[str]) -> bool:
     """`axs help audit`, `axs audit --help` and `axs --help` are reads that print usage, not
     audits that failed."""
+    full, _ = split_options(full)
     valued = bool(full) and full[0] != "read"  # read's --body is a flag; submit's takes a value
     flags = [
         i
@@ -1300,16 +1310,17 @@ def named_recipients(call: Call) -> list[str]:
 
 def positional(args: list[str]) -> list[str]:
     """The arguments that are neither options nor an option's value."""
+    options, literals = split_options(args)
     out: list[str] = []
     skip = False
-    for arg in args:
+    for arg in options:
         if skip:
             skip = False
         elif arg.startswith("--"):
             skip = "=" not in arg and arg != "--body-stdin"
         else:
             out.append(arg)
-    return out
+    return out + literals
 
 
 def read_spans(calls: list[Call], who: str) -> tuple[list[Span], list[Span]]:
