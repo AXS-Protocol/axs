@@ -129,7 +129,8 @@ def setup(ctx: commons.Context, team: str, names: tuple[str, ...]) -> Success | 
             return Refusal(
                 v.COMMONS_EXISTS,
                 f"Cannot verify the team and its commands in {ctx.folder}. "
-                "Check the folder, names and installation or choose a fresh --commons DIR.",
+                "Check the names and folder. If the installation moved, use the original "
+                "installation or choose a fresh --commons DIR.",
             )
         commons_id = existing
     else:
@@ -144,7 +145,8 @@ def setup(ctx: commons.Context, team: str, names: tuple[str, ...]) -> Success | 
             "participants": [_invitation(ctx.folder, team, commons_id, name) for name in names],
             "next": (
                 "Give each session only its own handoff. Everyone here can read all records. "
-                "No sessions were started."
+                "No sessions were started. This folder contains enrollment keys and the journal. "
+                "Exclude it from container build contexts, archives and sync."
             ),
         }
     )
@@ -163,13 +165,12 @@ def _local(folder: str, name: str) -> commons.Context:
 
 def _read_one(folder: str, name: str) -> tuple[str, JsonValue]:
     items = _ok(commons.check(_local(folder, name), None))["items"]
-    assert isinstance(items, list) and len(items) == 1
-    item = items[0]
-    assert isinstance(item, dict) and isinstance(item["label"], str)
-    record = item["record"]
-    assert isinstance(record, dict)
-    _ok(commons.receive(_local(folder, name), (item["label"],)))
-    return item["label"], record["body"]
+    if isinstance(items, list) and len(items) == 1 and isinstance(items[0], dict):
+        label, record = items[0].get("label"), items[0].get("record")
+        if isinstance(label, str) and isinstance(record, dict) and "body" in record:
+            _ok(commons.receive(_local(folder, name), (label,)))
+            return label, record["body"]
+    raise FailureError(v.STORAGE_ERROR, COMMITTED_NO, "Expected one complete demo item.")
 
 
 def demo() -> Success:

@@ -47,6 +47,7 @@ Who am I, and what waits. The first command of every session and after any loss 
 
 Presents the same complete items as `worklist` and shows direct obligations at the same journal position. Receive only after reading. Use `remaining` to see how many more items wait. Repeat after receipt. The same limit applies independently to `due` and `waiting` (default 8, maximum 64).
 
+- On each question or request, `my_answer` gives your own state. Read and receive the item. Reply only if the state is `open`. An `answered` or `released` item still appears until receipt.
 - `due` includes received questions and requests still owed by you. Run `read LABEL` for a missing body or a full correction list when `more_corrections` is true. Follow every correction before acting.
 - `waiting` names the people who still owe you answers. If `owed_by_me` or `owed_to_me` exceeds the corresponding list length, use `pending` for the complete lists.
 - `drafts` counts files separately. Like `whoami`, this command reports any `skipped` hint before updating last-read. The scope is direct. Follow `help history` for shared decisions and gaps.
@@ -203,7 +204,7 @@ Run an isolated exchange and independent audit with two temporary participants. 
 
 ### `setup NAME NAME… [--commons DIR] [--name NAME]`
 
-Create a private commons and at least two distinct participants, all published together. Defaults to `team` in the current directory's `.axs`. Every `participants` entry has a name, absolute command and handoff to give that session. No signals are configured on creation. A local `.gitignore` excludes the folder contents from ordinary Git adds. Keep the folder private.
+Create a private commons and at least two distinct participants, all published together. Defaults to `team` in the current directory's `.axs`. Every `participants` entry has a name, absolute command and handoff to give that session. No signals are configured on creation. A local `.gitignore` excludes the folder contents from ordinary Git adds. Keep enrollment keys and the journal out of build contexts, archives and sync. Use `--commons DIR` for a private folder outside the project.
 
 Repeat with the same names, folder and installation for the handoffs. The reply says `created: false` on reuse. A conflict or damaged binding stops setup. Inspect `axs status --commons DIR` before deciding what to do. Use `enroll` to add a participant.
 
