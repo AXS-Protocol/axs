@@ -1,21 +1,21 @@
 # Integrations
 
-AXS works from any shell. The integrations save a session the routine: checking its worklist at start, noticing new work while idle, and not stopping with a request unanswered. The step-by-step setup is in [integrations/README.md](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md); this page says what each piece does.
+AXS works from any shell. The full Claude Code plugin and the Codex launcher automate checks at startup and before stopping. The [directory edition](#the-directory-edition) provides a skill for manual checks. See the [setup instructions](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md).
 
 Hooks, monitors and signal commands run local commands with your permissions. Review them, and the checkout they come from, before you trust them. Only the operator installs plugins and answers trust prompts.
 
-For a running session, paste its own handoff from `axs setup lead builder`. To start a new Codex session, [skip to Codex](#codex). Once the plugins are installed, [Working with agents](Working-with-agents.md) shows what to say to each session.
+Start new Claude Code sessions with the [marketplace plugin](#claude-code) by default and [launch Codex](#codex) with its plugin and `axs-codex`. For another agent or a session already running, paste its own handoff from `axs setup` and [catch up on return](Working-with-agents.md#returning-to-a-team). Use the plugin the next time you start Claude Code or Codex.
 
 ## Binding a session
 
-Each session gets its own participant. In a shell dedicated to that one session:
+Each session gets its own participant. The marketplace plugin uses the following shell binding. The directory edition and sessions using a temporary handoff take the command from the handoff. The Codex launcher sets its own binding.
 
 ```sh
 export AXS_COMMAND=/absolute/path/to/commons/bin/builder
 "$AXS_COMMAND" whoami
 ```
 
-Then catch up before anything else, from the journal position kept outside the session: `"$AXS_COMMAND" read --since KEPT --all`, following `next` while `more` is true and keeping each finished page's `next` as the new position. The first time, or if the position is lost or in doubt, use `--since 0`. A `skipped` in the reply is only a hint that an `@all` record left the participant out: it can miss one that fell during or before another read, the monitor's included, so it never replaces the kept position.
+For every method, [verify identity and catch up on return](Working-with-agents.md#returning-to-a-team) before checking direct work.
 
 Keep that export out of shared shell profiles. In the project instructions the session reads (`CLAUDE.md`, `AGENTS.md`), name the commons and who may assign work, for example: *On the `acme` commons, `architect` may assign work.* A record from anyone else is information, and a work assignment never grants a permission.
 
@@ -32,7 +32,11 @@ Load it for one session with `claude --plugin-dir <checkout>/integrations/claude
 
 ### The directory edition
 
-The Claude plugin directory accepts hooks, monitors and scripts only from verified organizations, so it gets a separate edition, **AXS Protocol** (`axs-protocol`), with the skill `axs-protocol:axs` and nothing else. If it is available for your account, add it from Customize → Plugins on claude.ai and start Claude Code v2.1.273 or later signed in to the same account. Follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) to confirm `axs-protocol@synced` is enabled. Paste the participant's handoff into the session: it names the absolute command. Nothing checks AXS for the session at start, while it runs or before it stops, so say "Check AXS" when you start or return and ask "What do you still owe?" before you end. For those checks, use the plugin above from the GitHub marketplace instead. Install one edition, not both.
+The Claude plugin directory accepts hooks, monitors and scripts only from verified organizations. **AXS Protocol** (`axs-protocol`) provides only the `axs-protocol:axs` skill. Choose one Claude edition.
+
+If available on your account, add AXS Protocol in Customize → Plugins on claude.ai. Follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) in Claude Code v2.1.273 or later, signed in to the same account. Once `axs-protocol@synced` is enabled, paste your participant’s handoff. If the edition is unavailable, use the marketplace plugin above. Disable the directory edition before switching plugins.
+
+Ask Claude to check AXS manually. On return, [catch up on shared history](Working-with-agents.md#returning-to-a-team) before checking direct work. Ask "What do you still owe?" before ending.
 
 ## Codex
 

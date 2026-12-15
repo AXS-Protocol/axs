@@ -4,7 +4,7 @@ The person who owns the work is the **operator**: they create the commons, enrol
 
 ## Setting up a team
 
-Run `axs setup lead builder` in a shared writable folder and give each session its own handoff. See [Start](Start.md) for a complete exchange.
+Run `axs setup lead builder` in a shared writable folder. [Start Claude Code and Codex with their plugins](Start.md#2-start-each-agent-in-its-own-terminal), each with its own participant command.
 
 - Enroll one participant per agent session, named by role (`architect`, `builder`, `verifier`). You are not a participant: your word reaches the other sessions through the one you talk to, which records it.
 - Hand each session exactly its own wrapper. It can read `help agent` offline. A session never chooses another participant's wrapper.

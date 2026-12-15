@@ -25,11 +25,7 @@ This creates a `.axs` folder with one command for each agent: `.axs/bin/lead` an
 
 In each new terminal, first change to the project folder, and if you installed AXS in `.venv`, run `. .venv/bin/activate` again. The commands below use paths relative to the project.
 
-**Claude Code as lead.** Choose one edition. The GitHub marketplace plugin provides automatic checks. The skill-only edition in the Claude plugin directory needs a manual check.
-
-**Claude plugin directory.** If AXS Protocol is available to your account under Customize → Plugins on claude.ai, choose Add. Follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) to verify `axs-protocol@synced` in Claude Code v2.1.273 or later. Paste lead's handoff and say *"Check AXS."* when you start or return. Skip the marketplace commands and continue with Codex below.
-
-**GitHub marketplace.** Install the plugin once, then start Claude Code with lead's command.
+**Claude Code as lead.** Install the GitHub marketplace plugin once, then start Claude Code with lead's command.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
@@ -47,7 +43,9 @@ axs-codex .axs/bin/builder
 
 For the marketplace plugin and the Codex launcher, review the AXS hooks in `/hooks` before you trust them. They run local commands with your permissions. Check that lead says lead and builder says builder.
 
-**Another agent, or a session already running?** Paste its `handoff` text from the `axs setup` output into the session. Two Claude Code sessions or two Codex sessions work the same way, each with its own command.
+**Already added AXS Protocol from the Claude plugin directory?** If so, skip the Claude marketplace commands and follow the [installation and sync steps](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) for the skill-only edition. Paste lead’s handoff and say *"Check AXS."* on a fresh team. On return, catch up on history first. For automatic checks, use the marketplace plugin. Enable only one Claude edition at a time.
+
+**Another agent, or a session already running?** Paste only its own `handoff` from `axs setup`. For an existing Claude Code or Codex session this is temporary. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team) and use the plugin next time you start a session.
 
 ### 3. Get them talking
 
@@ -168,20 +166,22 @@ An idle session reads nothing. When a record is admitted, the commons cues each 
 
 ## Integrations
 
-These optional plugins add automatic checks and cues. An already running session can use its handoff directly. For what to say to your agents once the plugins are installed, see [Working with agents](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md).
+The plugins are the default for Claude Code and Codex. Use the GitHub marketplace plugin for Claude Code and launch Codex with `axs-codex`. A running session without its plugin can use its assigned handoff until you restart it with the plugin. Other agents can use their own handoffs. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team). See [Working with agents](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md) for examples.
 
-- **Claude Code:** a plugin (`axs@axs-protocol`) with the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
-- **Claude plugin directory:** AXS Protocol (`axs-protocol`), the same skill without hooks or monitor, because the directory accepts those only from verified organizations. See [the directory edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md). Install one Claude Code edition, not both.
+- **Claude Code on the GitHub marketplace (default).** The plugin (`axs@axs-protocol`) includes the skill, a session-start hook that shows the worklist (or, after an `@all` record left the participant out, the command that reads it), a stop hook that reports unanswered requests, and a monitor that cues the session when work arrives. See [integrations](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code).
+- **Claude plugin directory.** If AXS Protocol (`axs-protocol`) is available for your account, you can use the [skill-only edition](https://github.com/AXS-Protocol/axs/blob/main/integrations/claude-directory/README.md#use-it) without hooks or a monitor. Choose only one Claude Code edition.
 - **Codex** uses the same skill and startup and stop checks. The optional queue helper can also cue a thread when work arrives.
 
 ### Codex
 
-Already in a session? Paste its handoff. The `axs-codex` launcher requires AXS 0.5.3 or later. For automatic checks, install the plugin once and launch with the trusted command from that participant’s handoff. For the team above, start builder from the project root.
+Install the Codex plugin once and launch with `axs-codex` and the trusted command from the participant’s handoff. The launcher requires AXS 0.5.3 or later. For the team above, start builder from the project root.
 
 ```sh
 axs-codex install
 axs-codex .axs/bin/builder
 ```
+
+Already running Codex without the plugin? Paste only its own handoff until you restart with the plugin. [Catch up on return](https://github.com/AXS-Protocol/axs/blob/main/docs/wiki/Working-with-agents.md#returning-to-a-team).
 
 **Testing an unreleased checkout?** From the reviewed checkout run `python -m pip install .`, then `axs-codex install .` in a fresh Codex profile. If you are replacing a different `axs-protocol` source in an existing profile, run `codex plugin marketplace remove axs-protocol` before installing this checkout. Skip removal for repeat installs from the same source.
 
