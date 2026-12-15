@@ -21,10 +21,12 @@ from tools.verify.evidence import (
     accounting,
     asks_help,
     axs_part,
+    cited,
     event_type_lines,
     events_of,
     g6,
     g10,
+    g11,
     g12,
     g13,
     is_read,
@@ -672,6 +674,29 @@ def status_of(start: int, parts: dict[str, Any], recent: dict[str, int] | None =
 class OptionsReleasesAndCues(unittest.TestCase):
     """Faults in the evidence judge's reading of options, releases, resubmits, signals and cues,
     each planted as a test."""
+
+    def test_help_tokens_in_literal_bodies_still_count_as_admissions(self) -> None:
+        for verb, target in (("ask", "peer"), ("answer", "peer-1")):
+            for flag in ("-h", "--help"):
+                with self.subTest(verb=verb, flag=flag):
+                    call = made("me", [verb, target, "--", flag], 0)
+                    self.assertFalse(is_read(call))
+                    self.assertEqual(events_of(call), (1, 1))
+                    self.assertEqual(call.option("--body"), flag)
+                    self.assertTrue(asks_help([verb, flag, "--", target]))
+
+    def test_separator_preserves_bodies_causes_and_setup_names(self) -> None:
+        oversized = made("me", ["ask", "peer", "--", "x" * 65537], 0)
+        self.assertEqual(g11([oversized]).verdict, BROKEN)
+        answer = made("me", ["answer", "--", "peer-1", "--id=literal"], 0)
+        self.assertEqual(cited(answer), ["peer-1"])
+        self.assertEqual(answer.option("--body"), "--id=literal")
+        self.assertIsNone(answer.option("--id"))
+        request = made("me", ["ask", "--body-stdin", "--", "peer"], 0)
+        self.assertEqual(request.option("--to"), "peer")
+        self.assertIsNone(request.option("--body"))
+        setup = made(None, ["setup", "--name", "team", "--", "peer", "me"], 0, code=74)
+        self.assertEqual(events_of(setup), (0, 3))
 
     def test_both_spellings_of_a_valued_option(self) -> None:
         full = ["submit", "--to=@all", "--kind=release", "--cause", "a-1", "--cause=a-2"]
