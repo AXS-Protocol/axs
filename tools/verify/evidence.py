@@ -203,7 +203,7 @@ def asks_help(full: list[str]) -> bool:
     """`axs help audit`, `axs audit --help` and `axs --help` are reads that print usage, not
     audits that failed."""
     full, _ = split_options(full)
-    valued = bool(full) and full[0] != "read"  # read's --body is a flag; submit's takes a value
+    valued = full[:1] == ["submit"]  # Only submit takes a value after --body.
     flags = [
         i
         for i, t in enumerate(full)

@@ -42,7 +42,7 @@ Lead's `check` shows **8443** in `items[0].record.body`. Both sides now have emp
 
 ## What to remember
 
-An empty worklist can still leave you with a question to answer. Look at `due` in `check`. If the body has already left `items`, run `read LABEL` to see it and its corrections again.
+An empty worklist can still leave you with a question to answer. Look at `due` in `check`. Run `read LABEL` for the original text and its list of correction labels. Run `read` again for each label in `corrected_by`, following any further corrections before acting.
 
 | I want to… | Run with my assigned command |
 |---|---|

@@ -58,7 +58,9 @@ The receipt gives each recipient's answer, and the record's: `open` while anyone
 | State | Reached by | Means |
 |---|---|---|
 | `admitted` | `ask`, `answer`, `submit` or `resubmit` | The commons holds the record, durable and never altered. |
-| `presented` | a complete item returned by `check` or `worklist` | The record was shown to that recipient. |
+| `presented` | inclusion in the `items` page of `check` or `worklist` | AXS recorded presentation before writing the reply. |
 | `received` | `receive` by that recipient | The recipient states it holds the record; not that it read, agreed or acted. |
+
+On exit 74, a presentation can already be recorded. Discard partial output and repeat the command. Unreceived items appear again. Read the complete item and its corrections before running `receive LABEL`.
 
 A record is never deleted, edited or expired.

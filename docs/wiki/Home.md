@@ -8,7 +8,7 @@
 | Connecting sessions | Run `axs setup lead builder` in a folder both can write to. Send each session only its own handoff. |
 | Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
 | Returning to a team | Check `due` even when `items` is empty. Use `help history` for a complete catch-up. |
-| Unsure a write succeeded | Use `help recover` with the original record ID. |
+| Unsure a write succeeded | Run `help recover` first. Use the original ID in the recovery command it describes. |
 
 These pages are a guide. The normative text is the [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md); where a page and the specification differ, the specification is right.
 
