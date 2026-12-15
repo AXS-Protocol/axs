@@ -796,8 +796,24 @@ class Monitor(unittest.TestCase):
         self.assertIn("| first | 6 | 0 | 1 | 0 | 0 |", page)
         self.assertIn("- first: d1", page)
 
+    def test_expanded_check_help_is_a_read(self) -> None:
+        shown = {
+            "ok": True,
+            "help": "usage: axs check",
+            "example": "check",
+            "steps": ["Read each item."],
+            "purpose": "Check direct work.",
+            "limit": "Default 8",
+        }
+        argv = ["/example/bin/first", "check", "-h"]
+        self.write([*clean_round(), call("first", "check", 600, shown, argv=argv)])
+        status, out = self.check()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.rows()[-1]["outcome"], "success")
+
     def test_plant_a_help_reply_with_a_malformed_list_stays_unreadable(self) -> None:
         cases = {
+            "check": {"ok": True, "help": "usage: axs check", "steps": [], "items": {}},
             "worklist": {"ok": True, "help": "usage: axs worklist", "items": None},
             "receive": {"ok": True, "help": 1},
             "drafts": {"ok": True, "help": "usage: axs drafts", "drafts": {}},
