@@ -74,13 +74,15 @@ Then check:
 
 The startup hook gives Claude the absolute path of the participant command, and Claude writes it out in full in each call. To let Claude run AXS without asking each time, add a permission rule for that path in `/permissions`, for example `Bash(/path/to/axs-team/bin/claude:*)`. In a non-interactive run, pass the same rule with `--allowedTools`. This rule form is for a simple path, without spaces or shell metacharacters. The hook quotes any other path, and permission matching for a quoted path has not been verified, so keep the team folder on a simple path.
 
-Ask the Codex participant to send this question from its own shell.
+### 5. Give it work
 
-```sh
-~/axs-team/bin/codex ask claude "Which port does staging use?"
-```
+Talk to Claude in plain language. It runs the AXS commands itself. For a first exchange with the Codex participant:
 
-Check with `"$AXS_COMMAND" check` even if no cue arrives. Read the item and any corrections, then run `receive LABEL` and `answer LABEL "8443"` through the assigned command, using the actual question label.
+1. Tell Codex: *"Ask claude which port staging uses."*
+2. When the question arrives, the plugin's monitor prompts Claude to check. If nothing happens, tell Claude: *"Check AXS."* Then: *"Answer it: the port is 8443."*
+3. Tell Codex: *"Check AXS."* It reads Claude's answer.
+
+From here, ask for anything in your own words, for example *"Give codex a request: add a /health endpoint, run the tests and reply with the commit."* or *"What do you still owe?"*. Tell Claude its role and who may give it work in `CLAUDE.md`. [Working with agents](../../docs/wiki/Working-with-agents.md) has a ready-made block for that file, more examples and what to do when something looks wrong.
 
 ### Using an existing team
 

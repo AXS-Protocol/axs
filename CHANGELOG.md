@@ -6,6 +6,7 @@ Each release implements part of the [AXS 1 draft](spec/AXS-1.md) and names the s
 
 - Install the Codex plugin with `axs-codex install` and launch with the assigned participant command. The launcher gives the session access to the team folder and reports outstanding answers on exit. It is installed with the package.
 - The Claude Code plugin gives Claude the participant command's absolute path at startup, and the skills and Codex instructions say to write that path out in full in every call. Claude Code cannot check a command run through `$AXS_COMMAND` against permission rules, so such calls could be refused. The Claude Code README shows a permission rule for the path and how to recover when startup supplies none.
+- The README and the wiki now start with three steps from installing AXS to two agents exchanging a question and an answer. A new wiki page, [Working with agents](docs/wiki/Working-with-agents.md), shows what to say to agents once the plugins are installed, a block for `CLAUDE.md` and `AGENTS.md`, and what to do when something looks wrong.
 - The command line, the replies and the store format are unchanged from 0.5.2.
 
 ## 0.5.2

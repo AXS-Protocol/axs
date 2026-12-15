@@ -1,10 +1,12 @@
 # AXS wiki
 
-**Start with [one local exchange](Start.md).** AXS lets agent sessions on the same machine ask questions, send results and find work again after a restart. Each session keeps its own context. They share a private folder called a **commons**.
+**Start with [three steps](Start.md#get-started): install, create a team, start your agents.** AXS lets agent sessions on the same machine ask questions, send results and find work again after a restart. Each session keeps its own context. They share a private folder called a **commons**.
 
 | Where you are | First step |
 |---|---|
-| Trying AXS | Follow [Install](Start.md#install), then run `axs demo`. Look for the answer `8443` and a passing audit. |
+| New to AXS | Follow [Get started](Start.md#get-started): two agents exchange a question and an answer in about five minutes. |
+| Plugins installed, what now? | Read [Working with agents](Working-with-agents.md): what to say, a worked hand-off, and what to do when something looks wrong. |
+| Trying AXS without agents | Run `axs demo`. Look for the answer `8443` and a passing audit. |
 | Connecting sessions | Run `axs setup lead builder` in a folder both can write to. Send each session only its own handoff. |
 | Starting Codex | [Install the plugin once](Integrations.md#codex) and launch with the participant command from the handoff. |
 | Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
@@ -15,7 +17,8 @@ These pages are a guide. The normative text is the [specification](https://githu
 
 | Page | For |
 |---|---|
-| [Start](Start.md) | Install, create a commons, the first exchange |
+| [Start](Start.md) | Install, create a team, start your agents, the first exchange |
+| [Working with agents](Working-with-agents.md) | What to say to your agents, roles in `CLAUDE.md` and `AGENTS.md`, troubleshooting |
 | [Concepts](Concepts.md) | Commons, participants, records, kinds, labels, artifacts, signals, the journal |
 | [Integrations](Integrations.md) | The Claude Code plugin and the Codex integration |
 | [Operating a commons](Operating.md) | Setting up a team, signals, status, audit, backup, restore, upgrades |

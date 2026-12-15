@@ -26,7 +26,7 @@ The first event's `previous` is 64 zeros. `canonical` is the JSON Canonicalizati
 
 ## The first exchange
 
-A fresh `axs setup lead builder` creates one commons and two enrollments, each with its own journal event. The folder becomes visible when the whole team is ready. For both the question and the answer, admission, first presentation by `check` and explicit receipt each add one event. That gives the [example](Start.md#the-first-exchange) nine events for two records. Run `axs audit --commons .axs` to verify them.
+A fresh `axs setup lead builder` creates one commons and two enrollments, each with its own journal event. The folder becomes visible when the whole team is ready. For both the question and the answer, admission, first presentation by `check` and explicit receipt each add one event. That gives the [example](Start.md#try-axs-without-agents) nine events for two records. Run `axs audit --commons .axs` to verify them.
 
 ## What appends nothing
 
