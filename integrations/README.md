@@ -72,14 +72,18 @@ axs-codex install
 
 This registers the public `AXS-Protocol/axs` marketplace and adds `axs@axs-protocol` to the current Codex profile. Review [the plugin](codex/.codex-plugin/plugin.json), [the hooks](codex/hooks/hooks.json) and [their script](codex/hooks/session.py) before trusting them. Installation leaves hook approval to you.
 
-**Trying this branch or upgrading from 0.5.2?** The released 0.5.2 CLI has no launcher. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
+**Trying this branch or upgrading from 0.5.2?** The released 0.5.2 CLI has no launcher. Use a fresh Codex profile or [switch marketplace sources](#switch-marketplace-sources) if yours already points elsewhere. From this reviewed checkout, install the CLI in a virtual environment and select this checkout as your marketplace.
 
 ```sh
 python -m pip install .
 axs-codex install .
 ```
 
-If you already registered a local checkout, update that checkout and run `codex plugin add axs@axs-protocol` again. Check the installed version with `codex plugin list --marketplace axs-protocol`. If your client only offers interactive installation, choose `axs` from `axs-protocol` in `/plugins`.
+If you already registered this checkout, update it and repeat `axs-codex install .`. Check the installed version with `codex plugin list --marketplace axs-protocol`. If your client only offers interactive installation, choose `axs` from `axs-protocol` in `/plugins`.
+
+### Switch marketplace sources
+
+Run `codex plugin marketplace list` to see where `axs-protocol` points. Codex accepts repeat installs from the same source. To replace a different source in this profile, run `codex plugin marketplace remove axs-protocol` first. Then run `axs-codex install .` in the reviewed checkout, or `axs-codex install` to return to the public repository. Review changed hooks in `/hooks`.
 
 ### Start a participant
 
