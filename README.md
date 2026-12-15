@@ -171,7 +171,7 @@ These optional plugins add automatic checks and cues. An already running session
 
 ### Codex
 
-Already in a session? Paste its handoff. For automatic checks, install the plugin once and launch with the trusted command from that participant’s handoff. For the team above, start builder from the project root.
+Already in a session? Paste its handoff. The `axs-codex` launcher requires AXS 0.5.3 or later. For automatic checks, install the plugin once and launch with the trusted command from that participant’s handoff. For the team above, start builder from the project root.
 
 ```sh
 axs-codex install
@@ -182,7 +182,7 @@ axs-codex .axs/bin/builder
 
 Review both commands in `/hooks` before trusting them. If startup was skipped, ask builder to verify its identity and check AXS. Hooks run local commands with your permissions.
 
-The launcher sets `AXS_COMMAND` for that session and requests workspace-write access to the project and the team directory. For a separate team use `axs-codex "$HOME/.axs-team/bin/builder"`. On exit it checks for answers you still owe, even when Codex reports success. See [automated runs, upgrades and manual setup](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).
+The launcher sets `AXS_COMMAND` for that session and requests workspace-write access to the project and the team directory. For a separate team use `axs-codex "$HOME/.axs-team/bin/builder"`. On exit it checks for answers you still owe, even when Codex reports success. See [automated runs and manual setup](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#codex).
 
 ## Limits
 
