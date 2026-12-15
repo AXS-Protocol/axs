@@ -9,9 +9,9 @@
 | Trying AXS without agents | Run `axs demo`. Look for the answer `8443` and a passing audit. |
 | Connecting sessions | Run `axs setup lead builder` in a folder both can write to. [Start each agent with its plugin and assigned command](Start.md#2-start-each-agent-in-its-own-terminal). |
 | Starting Codex | [Install the plugin once](Integrations.md#codex) and launch with the participant command from the handoff. |
-| Given a participant command | Use that exact command with `whoami`, verify the assignment, then run `help agent` and `check`. |
-| Returning to a team | [Verify identity and catch up on history](Working-with-agents.md#returning-to-a-team), then run `check`. Inspect `due` even when `items` is empty. |
-| Unsure a write succeeded | Run `help recover` first. Use the original ID in the recovery command it describes. |
+| Given a participant command | Use that exact command with `whoami` and verify the participant and commons ID. On AXS 0.5.2 or later, use the same command with `help agent`. On 0.5.1, follow the return procedure below. |
+| Returning to a team | [Verify identity and catch up on history](Working-with-agents.md#returning-to-a-team). Use your assigned command with `worklist` and `pending` on 0.5.1. On 0.5.2 or later, run `check` with that command and inspect `due` even if `items` is empty. |
+| Unsure a write succeeded | On 0.5.2 or later, run `help recover` with your assigned command. On 0.5.1, see [Recovering a write](https://github.com/AXS-Protocol/axs/blob/main/docs/operating-guide.md#recovering-a-write). Keep the original ID. |
 
 These pages are a guide. The normative text is the [specification](https://github.com/AXS-Protocol/axs/blob/main/spec/AXS-1.md); where a page and the specification differ, the specification is right.
 
@@ -20,7 +20,7 @@ These pages are a guide. The normative text is the [specification](https://githu
 | [Start](Start.md) | Install, create a team, start your agents, the first exchange |
 | [Working with agents](Working-with-agents.md) | What to say to your agents, roles in `CLAUDE.md` and `AGENTS.md`, troubleshooting |
 | [Concepts](Concepts.md) | Commons, participants, records, kinds, labels, artifacts, signals, the journal |
-| [Integrations](Integrations.md) | The default Claude Code marketplace plugin, the [skill-only directory alternative](Integrations.md#the-directory-edition), and the Codex integration |
+| [Integrations](Integrations.md) | The AXS plugin for Claude Code, the [skill-only directory edition](Integrations.md#the-directory-edition) and the Codex plugin |
 | [Operating a commons](Operating.md) | Setting up a team, signals, status, audit, backup, restore, upgrades |
 | [Questions](FAQ.md) | What AXS is not, and the questions people ask first |
 

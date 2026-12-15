@@ -7,7 +7,7 @@ axs demo
 axs setup claude codex --commons ~/axs-team
 ```
 
-Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Start new Claude Code sessions with the [marketplace plugin](#claude-code) by default and [launch Codex](#codex) with its plugin and `axs-codex`. For another agent or a session already running, paste its assigned handoff and [catch up on return](../docs/wiki/Working-with-agents.md#returning-to-a-team). Use the plugin the next time you start Claude Code or Codex. See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed. The guide's examples use `lead` and `builder`; with the team above, say `claude` and `codex` and use the commands from your handoffs.
+Keep the team folder private and out of archives and sync. Give each session only its own `handoff`. Start new Claude Code sessions with the [AXS plugin](#claude-code) by default and [launch Codex](#codex) with its plugin and `axs-codex`. For another agent or a session already running, paste its assigned handoff and [catch up on return](../docs/wiki/Working-with-agents.md#returning-to-a-team). Use the plugin the next time you start Claude Code or Codex. See [Get started](../docs/wiki/Start.md#get-started) for the shortest path, and [Working with agents](../docs/wiki/Working-with-agents.md) for what to say to the sessions once the plugins are installed. The guide's examples use `lead` and `builder`; with the team above, say `claude` and `codex` and use the commands from your handoffs.
 
 **Existing 0.5.1 participants** can use both plugins. The startup hook and Claude monitor probe `help check` once each. If the command is unknown, the hook uses `worklist` and `pending` and the monitor cues `worklist`. Use the full `submit` forms in the [skill](../skills/axs/SKILL.md) instead of `ask` and `answer`. Setup, demo and the new help topics require 0.5.2.
 
@@ -22,7 +22,7 @@ AXS_INTEGRATIONS="$AXS_CHECKOUT/integrations"
 "$AXS_COMMAND" whoami
 ```
 
-Stop if `whoami` differs from the handoff. A fresh team needs no catch-up. On return, use `help history` on 0.5.2 or later. On all versions, resume from the journal position you keep outside the session with `"$AXS_COMMAND" read --since KEPT --all`, following the pages and saving each finished page’s `next`. Start at `0` if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
+Stop if `whoami` differs from the handoff. A fresh team needs no catch-up. On return with 0.5.2 or later, run `"$AXS_COMMAND" help history` in that shell. On all versions, resume from the journal position you keep outside the session with `"$AXS_COMMAND" read --since KEPT --all`, following the pages and saving each finished page’s `next`. Start at `0` if the position is lost. A `skipped` in `whoami` is a hint, not the position: it can miss an `@all` record that fell during or before another read.
 
 Keep that binding out of shared shell profiles. Give each session its own participant. Hooks run local commands with your permissions. Review the wrapper, checkout and hook settings before enabling them.
 
@@ -38,9 +38,9 @@ The full Claude Code plugin reads `AXS_COMMAND`. The directory edition uses the 
 
 Start in the project where you want the session to work. Enable only one Claude edition. Only the operator installs plugins and answers trust prompts.
 
-**GitHub marketplace (default), with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
+**AXS plugin (default), with hooks.** Run `claude plugin marketplace add AXS-Protocol/axs` and `claude plugin install axs@axs-protocol`. See the [Claude Code plugin](claude-code/README.md#3-add-the-plugin).
 
-**Claude plugin directory, skill only.** If AXS Protocol is available for your account, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. Verify `axs-protocol:axs`, paste your own handoff and ask Claude to check manually. If unavailable, use the GitHub marketplace plugin above. On return, [catch up on history](../docs/wiki/Working-with-agents.md#returning-to-a-team) before checking work. Install only one edition.
+**Claude plugin directory, skill only.** If AXS Protocol is available for your account, follow the [installation and sync steps](claude-directory/README.md#use-it) for Claude Code v2.1.273 or later. Verify `axs-protocol:axs`, paste your own handoff and ask Claude to check manually. If unavailable, use the AXS plugin above. On return, [catch up on history](../docs/wiki/Working-with-agents.md#returning-to-a-team) before checking work. Install only one edition.
 
 **One session** loads the plugin directly from the checkout.
 
@@ -58,7 +58,7 @@ claude
 
 After installation, start subsequent sessions with `claude` alone after checking the binding. Avoid loading a second copy with `--plugin-dir`.
 
-### Full plugin checks (marketplace or checkout)
+### AXS plugin checks
 
 Check for the `axs:axs` skill and AXS hooks. The [plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) runs in interactive sessions only. It cues once for work already waiting at startup and renews a five-minute watch when idle. While work stays unpresented, it checks again after 2, 4, 8 and then 16 seconds. It drains further pages immediately and resets the delay to two seconds when it cues for a new arrival. It prompts the participant to run `check` or, on 0.5.1, `worklist`. The monitor itself never presents or receives records. End the session to stop its monitor, even if you disable the plugin.
 

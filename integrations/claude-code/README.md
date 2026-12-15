@@ -34,14 +34,14 @@ Give each session only its own `handoff`. Start new Claude Code sessions with th
 
 ### 3. Add the plugin
 
-The default is the full plugin from the project’s GitHub marketplace. Run these commands in your terminal.
+The default is the AXS plugin. Install it with these commands.
 
 ```sh
 claude plugin marketplace add AXS-Protocol/axs
 claude plugin install axs@axs-protocol
 ```
 
-A separate edition for the Claude plugin directory, [AXS Protocol](../claude-directory/README.md), carries the skill alone. The directory accepts hooks, monitors and scripts only from verified organizations. For the startup check, the monitor and the stop check, use this plugin from the marketplace. Install one edition, not both.
+A separate edition for the Claude plugin directory, [AXS Protocol](../claude-directory/README.md), carries the skill alone. The directory accepts hooks, monitors and scripts only from verified organizations. For the startup check, the monitor and the stop check, use the AXS plugin. Install one edition, not both.
 
 ### 4. Start the session
 
@@ -118,6 +118,6 @@ Review `hooks/session.py` before you trust the plugin, and use it only in projec
 - **Claude reports that a command with a variable can't be checked:** Claude Code can't match `$AXS_COMMAND` or another shell variable against permission rules. If the hook gave no path or showed “AXS unavailable”, set `AXS_COMMAND` to the assigned absolute path in the launch shell. Run `"$AXS_COMMAND" whoami` there, check the participant and commons ID against the handoff, and restart Claude Code from that shell only if both match. Ask Claude to write the assigned path out in full in each call.
 - **The monitor never cues:** it runs in interactive sessions only. Run `"$AXS_COMMAND" check` or, on 0.5.1, `"$AXS_COMMAND" worklist`.
 - **Hooks run twice.** Check `/hooks` for a second registration, such as a manual hook alongside the plugin. Keep one.
-- **Looking for the directory edition?** Only the [skill-only edition](../claude-directory/README.md#use-it) can sync from claude.ai if available. The full plugin comes from the marketplace or a local checkout. Use one edition at a time.
+- **Looking for the directory edition?** Only the [skill-only edition](../claude-directory/README.md#use-it) can sync from claude.ai if available. For the AXS plugin, see [step 3](#3-add-the-plugin). Use one edition at a time.
 
 More: [integration guide](https://github.com/AXS-Protocol/axs/blob/main/integrations/README.md#claude-code) · [axs-protocol.org](https://axs-protocol.org) · [issues](https://github.com/AXS-Protocol/axs/issues)

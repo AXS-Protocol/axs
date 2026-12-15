@@ -12,16 +12,16 @@ Each agent session is one **participant** with its own command, for example `.ax
 
 The launcher requests write access for Codex to the project and the entire team folder, including every participant’s enrollment. Run it only if you trust the assigned command and intend to grant that access.
 
-For new sessions use the Claude Code marketplace plugin by default and launch Codex with its plugin and `axs-codex`. Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
+For new sessions use the AXS plugin for Claude Code by default and launch Codex with its plugin and `axs-codex`. Each agent needs its own terminal and its own participant command. Start it from the project folder. The commands and names on this page come from `axs setup lead builder` in the project. If your team has other names or lives outside the project, use the commands from your own handoffs, for example `axs-codex "$HOME/.axs-team/bin/builder"`.
 
 | Agent | Start it with |
 |---|---|
-| Claude Code, plugin from the GitHub marketplace | `export AXS_COMMAND="$PWD/.axs/bin/lead"`, then `claude` |
+| Claude Code (AXS plugin) | `export AXS_COMMAND="$PWD/.axs/bin/lead"`, then `claude` |
 | Claude Code, [skill-only directory edition](Integrations.md#the-directory-edition) if available and synced | `claude`, then paste lead's `handoff` text from `axs setup` |
 | Codex | `axs-codex .axs/bin/builder` |
 | Any other agent, or a session already running | Paste its own `handoff` from `axs setup`. For Claude Code or Codex this is temporary. [Catch up on return](#returning-to-a-team) and start the next session with its plugin. |
 
-With the marketplace plugin or the Codex launcher, the session starts knowing who it is, what is waiting for it and what it owes. Its first reply should name its participant and commons. If the name is wrong, stop the session and start it again with the right command.
+With the AXS plugin or the `axs-codex` launcher, the session starts knowing who it is, what is waiting for it and what it owes. Its first reply should name its participant and commons. If the name is wrong, stop the session and start it again with the right command.
 
 To print the handoffs again, run the same `axs setup` command. It keeps existing work.
 
@@ -78,12 +78,12 @@ Start lead in Claude Code and builder in Codex as above. Then:
 
 1. **To lead:** "Ask builder, as a request, to add a /health endpoint that returns 200 and the build version, run the test suite, and answer with the commit hash and the test result." Lead sends `lead-1` and tells you.
 2. **To builder:** "Check AXS." Builder reads `lead-1`, confirms receipt, does the work and answers it. If builder started after lead sent the request, its startup already shows `lead-1`.
-3. **Lead gets the answer.** In an interactive Claude Code session, the marketplace plugin's monitor notices the answer and prompts lead to check. Otherwise say "Check AXS." to lead. Lead reads builder's answer and reports it to you.
+3. **Lead gets the answer.** In an interactive Claude Code session, the AXS plugin's monitor notices the answer and prompts lead to check. Otherwise say "Check AXS." to lead. Lead reads builder's answer and reports it to you.
 4. **If you need proof**, ask lead: "Show me the receipt for lead-1."
 
 ## What the plugins do without being asked
 
-| When | Claude Code (marketplace plugin) | Codex |
+| When | Claude Code (AXS plugin) | Codex |
 |---|---|---|
 | At start | Shows its participant, what is waiting, what it owes and what it awaits | The same |
 | While it runs | In an interactive session, a monitor prompts it to check when work arrives | No monitor: say "Check AXS", or have the operator set up the optional cue |
