@@ -1,9 +1,9 @@
 # Twine check only. Resolve these pins with --no-deps.
 certifi==2026.11.20
-charset-normalizer==3.5.2
-docutils==0.23
+charset-normalizer==3.5.3
+docutils==0.23.1
 id==1.6.1
-idna==3.20
+idna==3.22
 markdown-it-py==4.3.0
 mdurl==0.1.2
 nh3==0.3.8
@@ -14,5 +14,5 @@ requests==2.34.2
 requests-toolbelt==1.0.0
 rfc3986==2.0.0
 rich==15.0.0
-twine==6.2.0
+twine==7.0.0
 urllib3==2.8.0
